@@ -10,13 +10,13 @@ $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'iPhone Deals.ln
 if ($Uninstall) {
   Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
   Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
-  # Stop only our own loop and the node it started (other node servers on this PC are left alone).
+  # Stop only our own loop and the server it started, recognised by the launch command
+  # (also when the loop already died); other node servers on this PC are left alone.
   $all = Get-CimInstance Win32_Process
-  foreach ($loop in $all | Where-Object { $_.Name -eq 'wscript.exe' -and $_.CommandLine -like '*start-server.vbs*' }) {
-    $cmds = $all | Where-Object ParentProcessId -eq $loop.ProcessId
-    $nodes = $all | Where-Object { $_.ParentProcessId -in $cmds.ProcessId }
-    Stop-Process -Id (@($loop.ProcessId) + $cmds.ProcessId + $nodes.ProcessId) -Force -ErrorAction SilentlyContinue
-  }
+  $loops = $all | Where-Object { $_.Name -eq 'wscript.exe' -and $_.CommandLine -like '*start-server.vbs*' }
+  $cmds = $all | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*server.js >> server.log*' }
+  $nodes = $all | Where-Object { $_.ParentProcessId -in $cmds.ProcessId }
+  @($loops) + @($cmds) + @($nodes) | Where-Object { $_ } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Remove-Item $shortcut -ErrorAction SilentlyContinue
   Write-Host 'Verwijderd: taak en snelkoppeling. Je data (data.json, .env) blijft staan.'
   return
