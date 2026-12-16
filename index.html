@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone Deals</title>
+<link rel="icon" href="/app.ico">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f5f7; --surface: #ffffff; --surface-2: #f8f9fb; --line: #e3e6eb;
+    --text: #191919; --text-2: #5f6670; --accent: #257de0; --accent-ink: #1b64be; --accent-soft: #e8f1fd;
+    --good: #0aac23; --good-ink: #0a7d1d; --good-soft: #e9f8ec;
+    --warn: #fbb315; --warn-ink: #8a5a00; --warn-soft: #fff6e0;
+    --bad: #dc3c3d; --bad-ink: #b42828; --bad-soft: #fdecec;
+    --bar: #257de0; --bar-on: #0f4a96; --grid: #eceef2;
+    --shadow: 0 1px 2px rgb(0 0 0 / .05), 0 2px 8px rgb(0 0 0 / .04);
+    --r: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #111214; --surface: #191919; --surface-2: #202124; --line: #2c2e33;
+      --text: #efefef; --text-2: #9c9c9c; --accent: #338ced; --accent-ink: #84b9f3; --accent-soft: #15273d;
+      --good-ink: #4cd164; --good-soft: #12301a; --warn-ink: #fbb315; --warn-soft: #33290f;
+      --bad-ink: #f07777; --bad-soft: #3a1818; --bar: #338ced; --bar-on: #84b9f3; --grid: #26282c;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--text-2); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+  /* Header */
+  header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .bar-top { max-width: 1400px; margin: auto; display: flex; align-items: center; gap: 16px; padding: 12px 24px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 17px; }
+  .brand img { width: 28px; height: 28px; }
+  .status { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--text-2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+  .dot.busy { background: var(--warn); animation: pulse 1s infinite alternate; }
+  .dot.err { background: var(--bad); }
+  @keyframes pulse { to { opacity: .35; } }
+
+  button, select, input { font: inherit; color: inherit; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 550; }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .6; cursor: progress; }
+  .btn svg { width: 16px; height: 16px; }
+  .spin svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  main { max-width: 1400px; margin: auto; padding: 20px 24px 48px; display: grid; gap: 20px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+
+  /* KPI tiles */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .kpi { padding: 16px 18px; }
+  .kpi .label { font-size: 13px; color: var(--text-2); }
+  .kpi .value { font-size: 28px; font-weight: 650; letter-spacing: -.01em; margin-top: 2px; }
+  .kpi .sub { font-size: 12px; color: var(--text-2); }
+
+  /* Filters */
+  .filters { position: sticky; top: 61px; z-index: 5; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+  .seg button { border: 0; background: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 550; color: var(--text-2); white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+  .seg .count { font-size: 12px; margin-left: 4px; color: var(--text-2); }
+  .field { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .field select, .field input { border: 0; background: none; outline: none; height: 100%; }
+  .field select option { background: var(--surface); }
+  .field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .field svg { width: 16px; height: 16px; color: var(--text-2); flex: none; }
+  .search { flex: 1 1 200px; }
+  .search input { width: 100%; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; font-weight: 550; }
+  .chip button { border: 0; background: none; cursor: pointer; color: inherit; width: 20px; height: 20px; border-radius: 50%; }
+  .linkbtn { border: 0; background: none; color: var(--accent-ink); cursor: pointer; font-weight: 550; padding: 4px; }
+
+  /* Chart */
+  .chart-card { position: relative; padding: 16px 18px 12px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .chart-head h2, .list-head h2 { font-size: 15px; margin: 0; font-weight: 650; }
+  .plot { position: relative; height: 170px; margin-top: 12px; display: grid; grid-template-columns: 32px 1fr; }
+  .yaxis { position: relative; font-size: 11px; color: var(--text-2); }
+  .yaxis span { position: absolute; right: 8px; transform: translateY(50%); }
+  .bars { position: relative; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line); }
+  .gridline { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--grid); pointer-events: none; }
+  .col { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: pointer; border: 0; padding: 0; background: none; position: relative; }
+  .col i { display: block; width: 100%; background: var(--bar); border-radius: 4px 4px 0 0; min-height: 2px; transition: height .25s; }
+  .col:hover i { filter: brightness(1.15); }
+  .col.on i { background: var(--bar-on); }
+  .bars.has-sel .col:not(.on) i { opacity: .45; }
+  .xaxis { display: flex; gap: 2px; margin-left: 32px; font-size: 11px; color: var(--text-2); height: 18px; }
+  .xaxis span { flex: 1; text-align: center; white-space: nowrap; }
+  .tip { position: absolute; pointer-events: none; background: var(--text); color: var(--surface); font-size: 12px; padding: 6px 9px; border-radius: 7px; white-space: nowrap; transform: translate(-50%, calc(-100% - 8px)); opacity: 0; transition: opacity .1s; z-index: 2; }
+  .tip.show { opacity: 1; }
+
+  /* Listings */
+  .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .deal { display: grid; grid-template-rows: auto 1fr; overflow: hidden; transition: transform .15s, box-shadow .15s; }
+  .deal:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgb(0 0 0 / .08); }
+  .deal.is-deal { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
+  .media { position: relative; aspect-ratio: 16 / 10; background: var(--surface-2); }
+  .media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .badges { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; padding: 3px 8px; border-radius: 99px; background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .2); }
+  .badge.good { background: var(--good-ink); color: #fff; }
+  .badge.new { background: var(--accent); color: #fff; }
+  .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .title-row { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+  .model { font-weight: 650; font-size: 16px; line-height: 1.3; }
+  .orig { font-size: 13px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .price { text-align: right; white-space: nowrap; }
+  .price b { font-size: 20px; font-weight: 700; }
+  .price small { display: block; font-size: 12px; color: var(--text-2); }
+  .money { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border-radius: 9px; overflow: hidden; border: 1px solid var(--line); }
+  .money div { background: var(--surface-2); padding: 8px 10px; }
+  .money span { display: block; font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+  .money b { font-size: 15px; }
+  .pos { color: var(--good-ink); } .neg { color: var(--bad-ink); }
+  .state { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 550; }
+  .tag.ok { background: var(--good-soft); color: var(--good-ink); }
+  .tag.fix { background: var(--accent-soft); color: var(--accent-ink); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn-ink); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad-ink); }
+  .rides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; }
+  .ride { display: flex; align-items: center; gap: 6px; }
+  .ride svg { width: 15px; height: 15px; color: var(--text-2); flex: none; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+  .foot a { color: var(--accent-ink); font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .foot a:hover { text-decoration: underline; }
+  .empty { padding: 48px 24px; text-align: center; }
+  .empty h3 { margin: 0 0 6px; }
+  .more { display: flex; justify-content: center; }
+  .skeleton { height: 360px; background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  @media (max-width: 640px) { .bar-top, main { padding-left: 14px; padding-right: 14px; } .filters { position: static; } .status .when { display: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5zM5 12h14"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/></symbol>
+</svg>
+
+<header>
+  <div class="bar-top">
+    <div class="brand"><img src="/app.ico" alt="">iPhone Deals</div>
+    <div class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="status">Laden…</span></div>
+    <button class="btn primary" id="scrape" title="Nu nieuwe advertenties ophalen">
+      <svg><use href="#i-refresh"/></svg><span>Vernieuwen</span></button>
+  </div>
+</header>
+
+<main>
+  <section class="kpis" id="kpis" aria-label="Overzicht"></section>
+
+  <section class="card filters" aria-label="Filters">
+    <div class="seg" role="group" aria-label="Toon" id="view"></div>
+    <label class="field"><span class="sr">Model</span><svg><use href="#i-phone"/></svg>
+      <select id="model"><option value="">Alle modellen</option></select></label>
+    <label class="field" title="Maximale rijtijd"><svg><use href="#i-car"/></svg>
+      <select id="maxMin" aria-label="Maximale rijtijd">
+        <option value="">Elke afstand</option><option value="20">≤ 20 min</option><option value="30">≤ 30 min</option>
+        <option value="45">≤ 45 min</option><option value="60">≤ 1 uur</option><option value="90">≤ 1,5 uur</option>
+      </select>
+      <select id="from" aria-label="Vanaf"><option value="any">vanaf elk adres</option></select></label>
+    <label class="field search"><svg><use href="#i-search"/></svg><span class="sr">Zoeken</span>
+      <input id="q" type="search" placeholder="Zoek in titel…  ( / )" autocomplete="off"></label>
+    <label class="field"><span class="sr">Sorteren</span>
+      <select id="sort"><option value="profit">Hoogste winst</option><option value="posted">Nieuwste eerst</option><option value="price">Laagste prijs</option><option value="ride">Dichtstbij</option></select></label>
+  </section>
+
+  <section class="card chart-card" aria-labelledby="chartTitle">
+    <div class="chart-head">
+      <h2 id="chartTitle">Nieuwe advertenties per dag</h2>
+      <span class="muted" style="font-size:13px">Laatste 30 dagen · volgt je filters · klik op een dag om te filteren</span>
+    </div>
+    <div class="plot"><div class="yaxis" id="yaxis" aria-hidden="true"></div><div class="bars" id="bars"></div></div>
+    <div class="xaxis" id="xaxis" aria-hidden="true"></div>
+    <div class="tip" id="tip" aria-hidden="true"></div>
+  </section>
+
+  <section aria-labelledby="listTitle" style="display:grid;gap:14px">
+    <div class="list-head">
+      <h2 id="listTitle">Advertenties</h2>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span id="activeChips"></span><span class="muted num" id="resultCount" aria-live="polite" style="font-size:13px"></span></div>
+    </div>
+    <div class="grid" id="grid"><div class="card skeleton"></div><div class="card skeleton"></div><div class="card skeleton"></div></div>
+    <div class="more"><button class="btn" id="more" hidden>Meer tonen</button></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const eur = n => n == null ? '–' : fmt.format(n);
+const PART = { screen: 'Scherm', battery: 'Batterij', backglass: 'Achterglas', port: 'Laadpoort', camera: 'Camera' };
+const VIEWS = [['deals', 'Goede deals'], ['broken', 'Kapot'], ['working', 'Werkend'], ['all', 'Alles']];
+const PAGE = 60;
+const STORE = 'iphone-deals-filters';
+
+let data = null, day = null, shown = PAGE;
+const state = Object.assign({ view: 'deals', model: '', maxMin: '', from: 'any', q: '', sort: 'profit' }, JSON.parse(localStorage.getItem(STORE) || '{}'));
+
+const today = () => new Date().toLocaleDateString('sv');
+function ago(iso) {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60e3);
+  return m < 1 ? 'zonet' : m < 60 ? `${m} min geleden` : m < 1440 ? `${Math.round(m / 60)} u geleden` : `${Math.round(m / 1440)} d geleden`;
+}
+function dayLabel(d) {
+  const diff = Math.round((Date.parse(today()) - Date.parse(d)) / 864e5);
+  return diff === 0 ? 'vandaag' : diff === 1 ? 'gisteren' : new Date(d).toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' });
+}
+
+async function load() {
+  try {
+    data = await (await fetch('/api/data')).json();
+  } catch {
+    $('dot').className = 'dot err'; $('status').textContent = 'Server niet bereikbaar';
+    return;
+  }
+  const models = [...new Set(data.listings.map(l => l.model).filter(Boolean))]
+    .sort((a, b) => parseFloat(b) - parseFloat(a) || a.localeCompare(b));
+  $('model').innerHTML = '<option value="">Alle modellen</option>' + models.map(m =>
+    `<option value="${esc(m)}">${esc(data.listings.find(l => l.model === m).modelLabel)}</option>`).join('');
+  const homes = Object.keys(data.config.homes);
+  $('from').innerHTML = '<option value="any">vanaf ' + homes.map(esc).join(' of ') + '</option>' + homes.map(h => `<option value="${esc(h)}">vanaf ${esc(h)}</option>`).join('');
+  if (state.from !== 'any' && !homes.includes(state.from)) state.from = 'any';
+  syncControls();
+  setStatus();
+  render();
+}
+
+function setStatus() {
+  $('dot').className = 'dot' + (data.running ? ' busy' : '');
+  $('status').innerHTML = data.running ? 'Bezig met ophalen…'
+    : data.lastScrape ? `<span class="when">Bijgewerkt </span>${ago(data.lastScrape)}` : 'Nog niet opgehaald';
+  $('scrape').disabled = data.running;
+  $('scrape').classList.toggle('spin', !!data.running);
+}
+
+function syncControls() {
+  for (const k of ['model', 'maxMin', 'from', 'q', 'sort']) $(k).value = state[k];
+  $('from').hidden = !state.maxMin;
+}
+
+const isLive = l => !data.lastScrape || Date.parse(l.lastSeen) > Date.parse(data.lastScrape) - 15 * 60e3;
+const bestRide = l => Math.min(...Object.values(l.rides).map(r => r ? r.min : 1e9));
+function rideOk(l) {
+  if (!state.maxMin) return true;
+  const homes = state.from === 'any' ? Object.keys(l.rides) : [state.from];
+  return homes.some(h => l.rides[h] && l.rides[h].min <= +state.maxMin);
+}
+const inView = (l, v) => v === 'all' || (v === 'deals' && l.deal) || (v === 'broken' && l.damage.broken) || (v === 'working' && !l.damage.broken);
+
+// Everything except the view tab and the day, so tab counts stay meaningful.
+function baseFiltered() {
+  const q = state.q.trim().toLowerCase();
+  return data.listings.filter(l => isLive(l) && (!state.model || l.model === state.model) && rideOk(l) && (!q || l.title.toLowerCase().includes(q)));
+}
+
+function render() {
+  localStorage.setItem(STORE, JSON.stringify(state));
+  const base = baseFiltered();
+  renderTabs(base);
+  renderKpis();
+  const inTab = base.filter(l => inView(l, state.view));
+  renderChart(inTab);
+  const list = (day ? inTab.filter(l => l.posted === day) : inTab).sort(sorter());
+  renderChips();
+  $('resultCount').textContent = `${list.length} ${list.length === 1 ? 'advertentie' : 'advertenties'}`;
+  renderGrid(list);
+}
+
+function sorter() {
+  return {
+    profit: (a, b) => (b.profit ?? -1e9) - (a.profit ?? -1e9),
+    posted: (a, b) => b.posted.localeCompare(a.posted) || b.firstSeen.localeCompare(a.firstSeen),
+    price: (a, b) => (a.price || 1e9) - (b.price || 1e9),
+    ride: (a, b) => bestRide(a) - bestRide(b),
+  }[state.sort];
+}
+
+function renderTabs(base) {
+  $('view').innerHTML = VIEWS.map(([v, label]) =>
+    `<button type="button" data-view="${v}" aria-pressed="${state.view === v}">${label}<span class="count num">${base.filter(l => inView(l, v)).length}</span></button>`).join('');
+}
+
+function renderKpis() {
+  const live = data.listings.filter(isLive);
+  const deals = live.filter(l => l.deal);
+  const best = deals.reduce((m, l) => l.profit > (m?.profit ?? -1e9) ? l : m, null);
+  const tiles = [
+    ['Goede deals nu', deals.length, `van ${live.length} actieve advertenties`],
+    ['Beste winst', eur(best?.profit), best ? esc(best.modelLabel) + ' aan ' + eur(best.price) : '–'],
+    ['Nieuw vandaag', live.filter(l => l.posted === today()).length, 'iPhone-advertenties'],
+    ['Kapot / te herstellen', live.filter(l => l.damage.broken).length, 'met reparatiekost berekend'],
+  ];
+  $('kpis').innerHTML = tiles.map(([label, value, sub]) =>
+    `<div class="card kpi"><div class="label">${label}</div><div class="value num">${value}</div><div class="sub">${sub}</div></div>`).join('');
+}
+
+function renderChart(list) {
+  const days = [];
+  for (let i = 29; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(d.toLocaleDateString('sv')); }
+  const count = Object.fromEntries(days.map(d => [d, 0]));
+  list.forEach(l => { if (l.posted in count) count[l.posted]++; });
+  const maxV = Math.max(...Object.values(count));
+  const step = niceStep(maxV), top = Math.max(step, Math.ceil(maxV / step) * step);
+  const ticks = []; for (let v = 0; v <= top; v += step) ticks.push(v);
+  $('yaxis').innerHTML = ticks.map(v => `<span class="num" style="bottom:${v / top * 100}%">${v}</span>`).join('');
+  $('bars').classList.toggle('has-sel', !!day);
+  $('bars').innerHTML = ticks.slice(1).map(v => `<div class="gridline" style="bottom:${v / top * 100}%"></div>`).join('')
+    + days.map(d => `<button type="button" class="col ${d === day ? 'on' : ''}" data-day="${d}" data-n="${count[d]}" aria-pressed="${d === day}"
+        aria-label="${dayLabel(d)}: ${count[d]} nieuwe advertenties"><i style="height:${count[d] / top * 100}%"></i></button>`).join('');
+  $('xaxis').innerHTML = days.map((d, i) => `<span>${i % 5 === 4 ? dayLabel(d) : ''}</span>`).join('');
+}
+function niceStep(max) {
+  const raw = Math.max(1, max) / 4, p = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map(m => m * p).find(s => s >= raw);
+}
+
+function renderChips() {
+  const chips = [];
+  if (day) chips.push(['day', 'Dag: ' + dayLabel(day)]);
+  if (state.model) chips.push(['model', $('model').selectedOptions[0]?.text || state.model]);
+  if (state.maxMin) chips.push(['maxMin', `≤ ${state.maxMin} min`]);
+  if (state.q) chips.push(['q', `“${state.q}”`]);
+  $('activeChips').innerHTML = chips.map(([k, t]) => `<span class="chip">${esc(t)}<button type="button" data-clear="${k}" aria-label="Filter ${esc(t)} wissen">×</button></span>`).join('')
+    + (chips.length > 1 ? '<button type="button" class="linkbtn" data-clear="all">Alles wissen</button>' : '');
+}
+
+function card(l) {
+  const d = l.damage;
+  const storage = l.storage ? (l.storage >= 1024 ? '1 TB' : l.storage + ' GB') : '';
+  const isNew = Date.now() - Date.parse(l.firstSeen) < 864e5;
+  const badges = (l.deal ? '<span class="badge good">✓ Goede deal</span>' : '') + (isNew ? '<span class="badge new">Nieuw</span>' : '');
+  const cond = !d.broken ? '<span class="tag ok">✓ Werkt</span>'
+    : l.repairParts.map(p => `<span class="tag fix">🔧 ${PART[p.part]} ${p.cost == null ? '?' : eur(p.cost)}</span>`).join('')
+      + (d.guessed ? '<span class="tag warn" title="De advertentie zegt niet wat er kapot is; we rekenen met een scherm">⚠ defect gegokt</span>' : '');
+  const risks = (d.faceId ? '<span class="tag warn">⚠ Face ID-probleem</span>' : '')
+    + (d.locked ? '<span class="tag bad">⛔ iCloud-lock</span>' : '')
+    + (l.suspicious ? '<span class="tag warn" title="Werkend toestel aan minder dan de helft van de marktprijs: oplichting, namaak of lokbod?">⚠ Verdacht goedkoop</span>' : '');
+  const ride = h => l.rides[h]
+    ? `<span class="ride" title="Geschatte rijtijd vanaf ${h}"><svg><use href="#i-car"/></svg><span><b class="num">${l.rides[h].min} min</b> <span class="muted">vanaf ${h} · ${l.rides[h].km} km</span></span></span>`
+    : `<span class="ride muted"><svg><use href="#i-car"/></svg>${h}: onbekend</span>`;
+  const price = l.price > 0 ? `<b class="num">${eur(l.price)}</b>${l.priceType === 'MIN_BID' ? '<small>bieden vanaf</small>' : ''}`
+    : `<b>${l.priceType === 'FAST_BID' ? 'Bieden' : 'n.o.t.k.'}</b>`;
+  return `<article class="card deal ${l.deal ? 'is-deal' : ''}">
+    <div class="media">${l.image ? `<img loading="lazy" src="${esc(l.image)}" alt="">` : ''}<div class="badges">${badges}</div></div>
+    <div class="body">
+      <div class="title-row">
+        <div><div class="model">${esc(l.modelLabel)}${storage ? ` <span class="muted" style="font-weight:500">${storage}</span>` : ''}</div>
+          <div class="orig" title="${esc(l.title)}">${esc(l.title)}</div></div>
+        <div class="price">${price}</div>
+      </div>
+      <div class="money num">
+        <div><span>Winst</span><b class="${l.profit > 0 ? 'pos' : l.profit < 0 ? 'neg' : ''}">${l.profit == null ? '–' : (l.profit > 0 ? '+' : '') + eur(l.profit)}</b></div>
+        <div title="Mediaan van ${l.sellBasis} werkende advertenties × ${data.config.sellFactor}"><span>Verkoop</span><b>${eur(l.sellPrice)}</b></div>
+        <div title="Verkoopprijs − reparatie − ${eur(data.config.minProfit)} minimumwinst"><span>Koop max</span><b>${eur(l.goodBuy)}</b></div>
+      </div>
+      <div class="state">${cond}${risks}</div>
+      <div class="rides">${Object.keys(l.rides).map(ride).join('')}</div>
+      <div class="foot">
+        <span class="muted ride"><svg><use href="#i-pin"/></svg>${esc(l.city || 'Onbekend')} · ${dayLabel(l.posted)}</span>
+        <a href="${esc(l.url)}" target="_blank" rel="noopener">Bekijk advertentie ↗</a>
+      </div>
+    </div>
+  </article>`;
+}
+
+function renderGrid(list) {
+  if (!list.length) {
+    $('grid').innerHTML = `<div class="card empty" style="grid-column:1/-1"><h3>Geen advertenties gevonden</h3>
+      <p class="muted">Probeer een ander tabblad of wis je filters.</p><button class="btn" data-clear="all">Filters wissen</button></div>`;
+    $('more').hidden = true;
+    return;
+  }
+  $('grid').innerHTML = list.slice(0, shown).map(card).join('');
+  $('more').hidden = list.length <= shown;
+  $('more').textContent = `Meer tonen (${list.length - shown} over)`;
+}
+
+// Events
+$('view').onclick = e => { const b = e.target.closest('button'); if (b) { state.view = b.dataset.view; shown = PAGE; render(); } };
+for (const k of ['model', 'maxMin', 'from', 'sort']) $(k).onchange = () => { state[k] = $(k).value; $('from').hidden = !state.maxMin; shown = PAGE; render(); };
+let qTimer; $('q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => { state.q = $('q').value; shown = PAGE; render(); }, 200); };
+$('bars').onclick = e => { const b = e.target.closest('.col'); if (b) { day = day === b.dataset.day ? null : b.dataset.day; shown = PAGE; render(); } };
+$('bars').onmousemove = e => {
+  const b = e.target.closest('.col'), tip = $('tip');
+  if (!b) return tip.classList.remove('show');
+  const r = b.getBoundingClientRect(), host = $('bars').closest('.card').getBoundingClientRect();
+  tip.innerHTML = `<b>${dayLabel(b.dataset.day)}</b> · ${b.dataset.n} nieuw`;
+  tip.style.left = (r.left + r.width / 2 - host.left) + 'px';
+  tip.style.top = (r.bottom - b.firstElementChild.offsetHeight - host.top) + 'px';
+  tip.classList.add('show');
+};
+$('bars').onmouseleave = () => $('tip').classList.remove('show');
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-clear]'); if (!c) return;
+  const k = c.dataset.clear;
+  if (k === 'day' || k === 'all') day = null;
+  if (k === 'all') Object.assign(state, { model: '', maxMin: '', q: '' });
+  else if (k !== 'day') state[k] = '';
+  syncControls(); shown = PAGE; render();
+});
+$('more').onclick = () => { shown += PAGE; render(); };
+document.addEventListener('keydown', e => { if (e.key === '/' && !['INPUT', 'SELECT'].includes(document.activeElement.tagName)) { e.preventDefault(); $('q').focus(); } });
+$('scrape').onclick = async () => {
+  await fetch('/api/scrape', { method: 'POST' });
+  data.running = true; setStatus();
+  const poll = setInterval(async () => { await load(); if (!data.running) clearInterval(poll); }, 5000);
+};
+
+load();
+setInterval(load, 5 * 60e3);
+setInterval(() => data && setStatus(), 30e3); // keep "x min geleden" fresh
+</script>
+</body>
+</html>

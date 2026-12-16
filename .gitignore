@@ -1,0 +1,15 @@
+# Geheimen en persoonlijke instellingen
+.env
+telegram.json
+
+# Lokale data en logs (wordt opnieuw opgebouwd bij de eerste scrape)
+data.json
+data.json.tmp
+*.log
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+node_modules/

@@ -1,0 +1,132 @@
+# iPhone Deals
+
+Lokale Windows-app die iPhone-advertenties op [2dehands.be](https://www.2dehands.be) volgt en per toestel berekent of het een goede koop is: wat een eventuele reparatie kost (onderdelenprijzen van [mobilesentrix.eu](https://www.mobilesentrix.eu)), voor hoeveel je het kan doorverkopen, hoeveel winst je maakt en hoe ver je ervoor moet rijden. Elke ochtend krijg je de beste deals via Telegram.
+
+## Functies
+
+- Dashboard met de beste deals, kapotte en werkende toestellen, filters op model, rijtijd en zoekterm.
+- Herkent defecten (scherm, batterij, achterglas, laadpoort, camera) in Nederlandse, Franse en Engelse advertenties.
+- Reparatiekost per onderdeel, verkoopprijs, winst en een "koop max"-prijs per advertentie.
+- Rijtijd en afstand vanaf je eigen adressen.
+- Grafiek met het aantal nieuwe advertenties per dag.
+- Waarschuwingen voor iCloud-lock, Face ID-problemen en verdacht goedkope toestellen.
+- Dagelijks Telegram-bericht met de top-deals.
+- Draait onzichtbaar op de achtergrond, start mee met Windows en herstart zichzelf als hij stopt.
+
+## Vereisten
+
+- Windows 10 of 11
+- [Node.js](https://nodejs.org) **20.12 of nieuwer** (geen andere dependencies, geen `npm install` nodig)
+- Microsoft Edge (voor het app-venster; standaard aanwezig op Windows)
+- Een Telegram-account (optioneel, voor het dagelijkse bericht)
+
+## Snel starten
+
+```powershell
+git clone <repo-url> iphone-deals
+cd iphone-deals
+Copy-Item .env.example .env
+notepad .env                 # vul je Telegram-token en adressen in
+npm test                     # controleert de rekenlogica
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Daarna staat **iPhone Deals** op je bureaublad. De eerste scrape duurt ongeveer twee minuten.
+
+Liever zonder installatie proberen? `npm start` en open <http://localhost:3000>.
+
+## Configuratie (`.env`)
+
+Alle geheimen en persoonlijke instellingen staan in `.env`. Dat bestand staat in `.gitignore` en wordt nooit gecommit; `.env.example` toont alle sleutels.
+
+| Sleutel | Standaard | Betekenis |
+|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | – | Token van je bot (zie hieronder). Leeg = geen dagelijks bericht. |
+| `TELEGRAM_CHAT_ID` | – | Laat leeg; wordt automatisch ingevuld na je eerste `/start`. |
+| `HOMES` | Brussel, Gent | Adressen voor de rijtijd: `Naam:lat,lon;Naam2:lat,lon` |
+| `MIN_PROFIT` | `60` | Minimale winst in euro; bepaalt de "koop max"-prijs. |
+| `SELL_FACTOR` | `0.9` | Verkoopprijs = mediaan van werkende advertenties × deze factor. |
+| `LOW_BATTERY` | `85` | Onder deze batterijgezondheid (%) rekenen we een nieuwe batterij. |
+| `DAILY_HOUR` | `9` | Uur van het dagelijkse bericht (0–23). |
+| `DAILY_TOP` | `5` | Aantal deals in het bericht. |
+| `PORT` | `3000` | Poort van het dashboard. |
+
+Na een wijziging in `.env`: herstart de server (zie Problemen oplossen) of log opnieuw in.
+
+### Telegram instellen
+
+1. Open **@BotFather** in Telegram, stuur `/newbot` en kies een naam.
+2. Zet de token in `.env` bij `TELEGRAM_BOT_TOKEN`.
+3. Open **je eigen bot** (niet BotFather) en druk op **Start**.
+4. Test: `npm run daily` stuurt meteen een bericht. `npm run daily:dry` toont het enkel in de terminal.
+
+### Advertenties openen in je 2dehands-account
+
+Log één keer in op 2dehands.be in **Microsoft Edge** en vink "aangemeld blijven" aan. De knop *Bekijk advertentie* opent in datzelfde Edge-profiel, dus je ziet elke advertentie meteen ingelogd en kan de verkoper direct een bericht sturen of bieden.
+
+De app bewaart bewust **geen** 2dehands-wachtwoord: een automatische login loopt tegen de beveiliging van 2dehands (captcha) aan en een wachtwoord in een tekstbestand is een onnodig risico.
+
+## Hoe de cijfers berekend worden
+
+| Cijfer | Berekening |
+|---|---|
+| **Defect** | Trefwoorden in titel en beschrijving (`kapot`, `barst`, `écran cassé`, `batterij 78%`, …). Ontkenningen zoals "geen barsten" tellen niet. Zegt een advertentie niet wát er kapot is, dan rekenen we met een scherm en tonen we "defect gegokt". |
+| **Reparatie** | Goedkoopste degelijke aftermarket-onderdeel per type op mobilesentrix.eu (OLED-toestellen krijgen een OLED-scherm), + 21% btw. Enkel onderdelen, geen arbeid. |
+| **Verkoop** | Mediaan van de vraagprijs van werkende toestellen van hetzelfde model (en opslag, bij genoeg voorbeelden) × `SELL_FACTOR`. |
+| **Winst** | Verkoop − reparatie − vraagprijs. Niet getoond bij iCloud-lock. |
+| **Koop max** | Verkoop − reparatie − `MIN_PROFIT`. Een advertentie onder deze prijs is een *goede deal*. |
+| **Rijtijd** | Rechte afstand × 1,3 aan gemiddeld 70 km/u. Een schatting, geen routeplanner. |
+
+Werkende toestellen aan minder dan de helft van de marktprijs krijgen "verdacht goedkoop" en zijn nooit een goede deal.
+
+## Commando's
+
+| Commando | Wat het doet |
+|---|---|
+| `npm start` | Start de server in de voorgrond (dashboard op `localhost:PORT`). |
+| `npm test` | Draait de tests van de rekenlogica. |
+| `npm run daily` | Scrapet en stuurt nu het Telegram-bericht. |
+| `npm run daily:dry` | Scrapet en toont het bericht zonder te versturen. |
+| `install.ps1` | Achtergrondserver bij login + bureaublad-icoon. |
+| `install.ps1 -Uninstall` | Verwijdert taak en icoon; je data blijft staan. |
+
+## Projectstructuur
+
+```
+server.js          HTTP-server, scraper (2dehands + mobilesentrix), planning en opslag
+lib.js             Pure rekenlogica: model, defecten, onderdelen, waarde, rijtijd + .env-config
+lib.test.js        Tests (node:test)
+daily.js           Dagelijks Telegram-bericht
+index.html         Dashboard (vanilla HTML/CSS/JS, geen build-stap)
+start-server.vbs   Start de server onzichtbaar en herstart hem bij een crash
+install.ps1        Windows-installatie (taakplanner + snelkoppeling)
+app.ico            App-icoon
+.env.example       Sjabloon voor je configuratie
+```
+
+Lokaal aangemaakt en niet in git: `.env`, `data.json` (alle advertenties en onderdelenprijzen), `server.log`.
+
+## Best practices
+
+- **Geheimen alleen in `.env`.** Nooit tokens in code, commits of issues. Gelekt? Trek de token in via @BotFather (`/revoke`) en zet de nieuwe in `.env`.
+- **Test voor je iets aan de logica verandert.** `npm test` moet groen blijven; voeg een test toe bij elke nieuwe regel voor defecten of modellen.
+- **Gebruik `npm run daily:dry`** om het bericht te controleren zonder je telefoon te spammen.
+- **Scrape beleefd.** De app wacht tussen elke aanvraag en haalt hoogstens één keer per uur op. Verlaag dat niet: zo blijft je IP welkom en belast je de sites niet.
+- **Gebruik de data enkel voor jezelf.** Advertenties en prijzen zijn van 2dehands, de verkopers en mobilesentrix. Publiceer of verkoop ze niet.
+- **Controleer altijd zelf de foto's en de verkoper** voor je ergens heen rijdt. De defectherkenning werkt op trefwoorden en mist dingen.
+- **Back-up** is enkel nodig voor `data.json` als je de historiek van de grafiek wil bewaren; al de rest staat in git of `.env`.
+
+## Problemen oplossen
+
+- **Dashboard laadt niet:** kijk in `server.log`. Draait de taak? `Get-ScheduledTask -TaskName 'iPhone deals server'`
+- **Server herstarten na een wijziging:** `install.ps1 -Uninstall` en daarna `install.ps1`, of opnieuw inloggen op Windows.
+- **Geen Telegram-bericht:** `npm run daily` toont de fout. "Stuur eerst een bericht" betekent dat je bot nog geen `/start` kreeg.
+- **Poort bezet (`EADDRINUSE`):** een andere app gebruikt de poort; kies een andere `PORT` in `.env` en installeer opnieuw.
+- **Reparatiekost "?":** mobilesentrix heeft (nog) geen onderdelen voor dat model.
+
+## Beperkingen
+
+- 2dehands geeft enkel de nieuwste ±1500 advertenties terug (ongeveer twee weken).
+- Beschrijvingen komen ingekort binnen (±200 tekens), dus sommige defecten worden niet gezien.
+- Verkoopprijzen zijn gebaseerd op vraagprijzen, niet op echte verkoopprijzen.
+- Het dagelijkse bericht komt enkel als de pc aan staat; stond hij uit, dan komt het bij de volgende opstart.

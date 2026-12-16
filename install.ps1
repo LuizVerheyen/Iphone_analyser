@@ -1,0 +1,55 @@
+# Installs iPhone Deals on Windows: starts the server hidden at every login and puts an icon on the desktop.
+#   Install:    powershell -ExecutionPolicy Bypass -File install.ps1
+#   Uninstall:  powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
+param([switch]$Uninstall)
+$ErrorActionPreference = 'Stop'
+$task = 'iPhone deals server'
+$dir = $PSScriptRoot
+$shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'iPhone Deals.lnk'
+
+if ($Uninstall) {
+  Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+  Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
+  # Stop only our own loop and the node it started (other node servers on this PC are left alone).
+  $all = Get-CimInstance Win32_Process
+  foreach ($loop in $all | Where-Object { $_.Name -eq 'wscript.exe' -and $_.CommandLine -like '*start-server.vbs*' }) {
+    $cmds = $all | Where-Object ParentProcessId -eq $loop.ProcessId
+    $nodes = $all | Where-Object { $_.ParentProcessId -in $cmds.ProcessId }
+    Stop-Process -Id (@($loop.ProcessId) + $cmds.ProcessId + $nodes.ProcessId) -Force -ErrorAction SilentlyContinue
+  }
+  Remove-Item $shortcut -ErrorAction SilentlyContinue
+  Write-Host 'Verwijderd: taak en snelkoppeling. Je data (data.json, .env) blijft staan.'
+  return
+}
+
+# Checks first, so a half-install never happens.
+$node = Get-Command node -ErrorAction SilentlyContinue
+if (-not $node) { throw 'Node.js niet gevonden. Installeer Node 20.12 of nieuwer: https://nodejs.org' }
+$ver = [version](node -p "process.versions.node")
+if ($ver -lt [version]'20.12.0') { throw "Node $ver is te oud, 20.12 of nieuwer nodig." }
+if (-not (Test-Path "$dir\.env")) {
+  Copy-Item "$dir\.env.example" "$dir\.env"
+  Write-Host 'Ik maakte .env aan uit .env.example. Vul je Telegram-token en adressen in en start daarna opnieuw.'
+}
+
+# Server: hidden, at every login, restarted by start-server.vbs when it stops.
+$action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$dir\start-server.vbs`"" -WorkingDirectory $dir
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Force `
+  -Description 'Houdt de iPhone deals server draaiend en stuurt de dagelijkse Telegram' | Out-Null
+Start-ScheduledTask -TaskName $task
+
+# Desktop icon: the dashboard in its own Edge app window.
+$edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
+  Where-Object { Test-Path $_ } | Select-Object -First 1
+$port = (Select-String -Path "$dir\.env" -Pattern '^PORT=(\d+)' -ErrorAction SilentlyContinue).Matches.Groups[1].Value
+if (-not $port) { $port = 3000 }
+$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+if ($edge) { $lnk.TargetPath = $edge; $lnk.Arguments = "--app=http://localhost:$port --window-size=1400,900" }
+else { $lnk.TargetPath = "http://localhost:$port" }
+$lnk.IconLocation = "$dir\app.ico,0"
+$lnk.Description = 'iPhone deals van 2dehands'
+$lnk.Save()
+
+Write-Host "Klaar. Server draait op http://localhost:$port en start mee met Windows. Icoon staat op je bureaublad."

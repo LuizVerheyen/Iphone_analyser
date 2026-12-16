@@ -1,0 +1,14 @@
+{
+  "name": "iphone-deals",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Volgt iPhone-advertenties op 2dehands.be, berekent reparatiekost, winst en rijtijd, en stuurt dagelijks de beste deals via Telegram.",
+  "license": "MIT",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "daily": "node daily.js",
+    "daily:dry": "node daily.js --dry"
+  }
+}
