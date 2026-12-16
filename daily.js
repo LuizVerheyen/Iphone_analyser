@@ -1,4 +1,4 @@
-// The daily Telegram message. server.js calls sendDaily() every morning at 9:00.
+// Telegram messages. server.js calls sendAlerts() after every scrape and sendDaily() each morning.
 // Manual: node daily.js          -> scrape + send
 //         node daily.js --dry    -> scrape + print the message, send nothing
 const fs = require('fs');
@@ -10,10 +10,10 @@ const ENV = path.join(__dirname, '.env');
 const PART = { screen: 'scherm', battery: 'batterij', backglass: 'achterglas', port: 'laadpoort', camera: 'camera' };
 const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
-function message(deals) {
+function message(deals, header) {
   const today = new Date().toLocaleDateString('nl-BE', { day: 'numeric', month: 'long' });
   if (!deals.length) return `📱 iPhone-deals ${today}\nVandaag geen goede deals gevonden.`;
-  return `📱 <b>Top ${deals.length} iPhone-deals – ${today}</b>\n\n` + deals.map((l, i) => {
+  return `📱 <b>${header || `Top ${deals.length} iPhone-deals – ${today}`}</b>\n\n` + deals.map((l, i) => {
     const storage = l.storage ? ` ${l.storage >= 1024 ? '1 TB' : l.storage + ' GB'}` : '';
     const isNew = Date.now() - Date.parse(l.firstSeen) < 24 * 3600e3 ? '🆕 ' : '';
     const repair = l.damage.broken
@@ -50,19 +50,41 @@ async function chatId() {
   return chat.id;
 }
 
+// Everything evaluated, limited to ads still online at the last full scrape or seen since.
+function online(db) {
+  const live = Date.parse(db.lastScrape) - 15 * 60e3;
+  return L.evaluate(Object.values(db.listings), db.parts).filter(l => Date.parse(l.lastSeen) > live);
+}
+
+async function send(text) {
+  await telegram('sendMessage', { chat_id: await chatId(), text, parse_mode: 'HTML', disable_web_page_preview: true });
+}
+
 async function sendDaily(db, dry) {
-  const live = Date.parse(db.lastScrape) - 15 * 60e3; // only ads still online in this scrape
-  const deals = L.evaluate(Object.values(db.listings), db.parts)
-    .filter(l => l.deal && Date.parse(l.lastSeen) > live)
-    .sort((a, b) => b.profit - a.profit)
-    .slice(0, TOP);
+  const deals = online(db).filter(l => l.deal).sort((a, b) => b.profit - a.profit).slice(0, TOP);
   const text = message(deals);
   if (dry) return console.log(text);
-  await telegram('sendMessage', { chat_id: await chatId(), text, parse_mode: 'HTML', disable_web_page_preview: true });
+  await send(text);
   console.log(`${new Date().toISOString()} sent ${deals.length} deals`);
 }
 
-module.exports = { sendDaily };
+// Instant message for deals not reported before. The very first run only remembers what is
+// already online, so switching this on does not flood the phone with old ads.
+async function sendAlerts(db) {
+  if (!db.lastScrape) return;
+  const min = +(process.env.ALERT_MIN_PROFIT || 100);
+  if (!db.alerted) {
+    db.alerted = Object.fromEntries(L.pickAlerts(online(db), {}, min).map(l => [l.id, true]));
+    return console.log(`alerts on: ${Object.keys(db.alerted).length} existing deals skipped`);
+  }
+  const deals = L.pickAlerts(online(db), db.alerted, min).slice(0, 5); // the rest follows next round
+  if (!deals.length) return;
+  await send(message(deals, deals.length === 1 ? 'Nieuwe iPhone-deal' : `${deals.length} nieuwe iPhone-deals`));
+  for (const l of deals) db.alerted[l.id] = true; // only after a successful send
+  console.log(`${new Date().toISOString()} alerted ${deals.length} deals`);
+}
+
+module.exports = { sendDaily, sendAlerts };
 if (require.main === module) {
   const { scrape, db } = require('./server');
   scrape().then(() => sendDaily(db, process.argv.includes('--dry'))).catch(e => { console.error(e.message); process.exit(1); });

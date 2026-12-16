@@ -10,7 +10,8 @@ Lokale Windows-app die iPhone-advertenties op [2dehands.be](https://www.2dehands
 - Rijtijd en afstand vanaf je eigen adressen.
 - Grafiek met het aantal nieuwe advertenties per dag.
 - Waarschuwingen voor iCloud-lock, Face ID-problemen en verdacht goedkope toestellen.
-- Dagelijks Telegram-bericht met de top-deals.
+- Directe Telegram-melding bij een nieuwe goede deal, plus elke ochtend de top-deals.
+- Houdt de pc wakker zolang de server draait (op netstroom).
 - Draait onzichtbaar op de achtergrond, start mee met Windows en herstart zichzelf als hij stopt.
 
 ## Vereisten
@@ -49,6 +50,9 @@ Alle geheimen en persoonlijke instellingen staan in `.env`. Dat bestand staat in
 | `LOW_BATTERY` | `85` | Onder deze batterijgezondheid (%) rekenen we een nieuwe batterij. |
 | `DAILY_HOUR` | `9` | Uur van het dagelijkse bericht (0–23). |
 | `DAILY_TOP` | `5` | Aantal deals in het bericht. |
+| `ALERT_MIN_PROFIT` | `100` | Minimale winst voor een directe melding. |
+| `ALERT_EVERY_MIN` | `10` | Om de hoeveel minuten we naar nieuwe advertenties kijken. |
+| `KEEP_AWAKE` | `1` | Pc niet laten slapen zolang de server draait; `0` zet dit uit. |
 | `PORT` | `3000` | Poort van het dashboard. |
 
 Na een wijziging in `.env`: herstart de server (zie Problemen oplossen) of log opnieuw in.
@@ -111,7 +115,7 @@ Lokaal aangemaakt en niet in git: `.env`, `data.json` (alle advertenties en onde
 - **Geheimen alleen in `.env`.** Nooit tokens in code, commits of issues. Gelekt? Trek de token in via @BotFather (`/revoke`) en zet de nieuwe in `.env`.
 - **Test voor je iets aan de logica verandert.** `npm test` moet groen blijven; voeg een test toe bij elke nieuwe regel voor defecten of modellen.
 - **Gebruik `npm run daily:dry`** om het bericht te controleren zonder je telefoon te spammen.
-- **Scrape beleefd.** De app wacht tussen elke aanvraag en haalt hoogstens één keer per uur op. Verlaag dat niet: zo blijft je IP welkom en belast je de sites niet.
+- **Scrape beleefd.** De app wacht tussen elke aanvraag en haalt om de 10 minuten enkel de nieuwste ±90 advertenties op en één keer per uur alles. Verlaag die intervallen niet: zo blijft je IP welkom en belast je de sites niet.
 - **Gebruik de data enkel voor jezelf.** Advertenties en prijzen zijn van 2dehands, de verkopers en mobilesentrix. Publiceer of verkoop ze niet.
 - **Controleer altijd zelf de foto's en de verkoper** voor je ergens heen rijdt. De defectherkenning werkt op trefwoorden en mist dingen.
 - **Back-up** is enkel nodig voor `data.json` als je de historiek van de grafiek wil bewaren; al de rest staat in git of `.env`.
@@ -129,4 +133,4 @@ Lokaal aangemaakt en niet in git: `.env`, `data.json` (alle advertenties en onde
 - 2dehands geeft enkel de nieuwste ±1500 advertenties terug (ongeveer twee weken).
 - Beschrijvingen komen ingekort binnen (±200 tekens), dus sommige defecten worden niet gezien.
 - Verkoopprijzen zijn gebaseerd op vraagprijzen, niet op echte verkoopprijzen.
-- Het dagelijkse bericht komt enkel als de pc aan staat; stond hij uit, dan komt het bij de volgende opstart.
+- Meldingen komen enkel als de pc aan staat, aan de lader hangt, open staat en je bent ingelogd. Stond hij uit, dan komt het ochtendbericht bij de volgende opstart.

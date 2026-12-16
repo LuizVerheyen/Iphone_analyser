@@ -82,3 +82,8 @@ test('parseHomes rejects bad input', () => {
   assert.deepStrictEqual(L.parseHomes('A:1,2;B:3.5,4'), { A: { lat: 1, lon: 2 }, B: { lat: 3.5, lon: 4 } });
   assert.throws(() => L.parseHomes('Thuis:abc'));
 });
+
+test('pickAlerts: only new deals above the profit floor', () => {
+  const items = [{ id: 'a', deal: true, profit: 90 }, { id: 'b', deal: true, profit: 150 }, { id: 'c', deal: true, profit: 200 }, { id: 'd', deal: false, profit: 500 }];
+  assert.deepStrictEqual(L.pickAlerts(items, { c: true }, 100).map(l => l.id), ['b']);
+});

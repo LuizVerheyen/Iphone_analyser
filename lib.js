@@ -154,4 +154,7 @@ function evaluate(listings, partsByModel) {
 // Ads that are not a phone for sale: wanted ads, buyers, accessories, loose parts, fakes.
 const NOT_A_PHONE = /\b(gezocht|zoek|zoekt|opzoek|op zoek|recherche|cherche|wanted|ruil|verkoop je|wij kopen|we kopen|inkoop|rachat|j'ach[eè]te|hoesje|hoes|case|coque|decoded|cover|screenprotector|protection|lader|chargeur|chinois|replica|kopie|copie|clone|dummy|fake|namaak|imitation)\b|^(ecran|écran|vitre|scherm|batterij|batterie|achterkant|camera)\b|\b(voor|pour|for) (een |un |une )?iphone/i;
 
-module.exports = { CONFIG, parseHomes, parseModel, partsSlug, detectDamage, pickParts, parsePartsHtml, parsePostDate, ride, evaluate, median };
+// Deals worth an instant message: enough profit and not reported before.
+const pickAlerts = (items, alerted, minProfit) => items.filter(l => l.deal && l.profit >= minProfit && !alerted[l.id]).sort((a, b) => b.profit - a.profit);
+
+module.exports = { pickAlerts, CONFIG, parseHomes, parseModel, partsSlug, detectDamage, pickParts, parsePartsHtml, parsePostDate, ride, evaluate, median };
