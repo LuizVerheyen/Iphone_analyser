@@ -24,13 +24,33 @@ if ($Uninstall) {
 
 # Checks first, so a half-install never happens.
 $node = Get-Command node -ErrorAction SilentlyContinue
-if (-not $node) { throw 'Node.js niet gevonden. Installeer Node 20.12 of nieuwer: https://nodejs.org' }
+if (-not $node) { throw 'Node.js niet gevonden. Installeer Node 22 of nieuwer: https://nodejs.org' }
 $ver = [version](node -p "process.versions.node")
-if ($ver -lt [version]'20.12.0') { throw "Node $ver is te oud, 20.12 of nieuwer nodig." }
+if ($ver -lt [version]'22.0.0') { throw "Node $ver is te oud, 22 of nieuwer nodig." }
 if (-not (Test-Path "$dir\.env")) {
   Copy-Item "$dir\.env.example" "$dir\.env"
   Write-Host 'Ik maakte .env aan uit .env.example. Vul je Telegram-token en adressen in en start daarna opnieuw.'
 }
+
+# Database password: generated once, only stored in .env (UTF-8 read/write, so names in HOMES survive).
+$envText = [IO.File]::ReadAllText("$dir\.env")
+if ($envText -notmatch '(?m)^MSSQL_SA_PASSWORD=\S') {
+  $bytes = New-Object byte[] 24
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $pw = 'Aa1-' + ([Convert]::ToBase64String($bytes) -replace '[+/=]', 'x') # prefix meets SQL Server's complexity rule
+  $envText = ($envText -replace '(?m)^MSSQL_SA_PASSWORD=.*\r?\n?', '').TrimEnd() + "`r`nMSSQL_SA_PASSWORD=$pw`r`n"
+  [IO.File]::WriteAllText("$dir\.env", $envText, (New-Object Text.UTF8Encoding $false))
+  Write-Host 'Databasewachtwoord aangemaakt in .env.'
+}
+
+# Dependencies and the SQL Server container (Docker Desktop must be running).
+Push-Location $dir
+try {
+  npm ci --omit=dev --no-audit --no-fund
+  if ($LASTEXITCODE) { throw 'npm ci mislukte.' }
+  docker compose up -d --wait
+  if ($LASTEXITCODE) { throw 'De database start niet. Start Docker Desktop en probeer opnieuw.' }
+} finally { Pop-Location }
 
 # Server: hidden, at every login, restarted by start-server.vbs when it stops.
 $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$dir\start-server.vbs`"" -WorkingDirectory $dir

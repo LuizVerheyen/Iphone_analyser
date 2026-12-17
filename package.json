@@ -4,11 +4,16 @@
   "private": true,
   "description": "Volgt iPhone-advertenties op 2dehands.be, berekent reparatiekost, winst en rijtijd, en stuurt dagelijks de beste deals via Telegram.",
   "license": "MIT",
-  "engines": { "node": ">=20.12" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
     "daily": "node daily.js",
     "daily:dry": "node daily.js --dry"
+  },
+  "dependencies": {
+    "mssql": "^12.8.9"
   }
 }

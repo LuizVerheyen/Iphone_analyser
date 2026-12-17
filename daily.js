@@ -86,6 +86,7 @@ async function sendAlerts(db) {
 
 module.exports = { sendDaily, sendAlerts };
 if (require.main === module) {
-  const { scrape, db } = require('./server');
-  scrape().then(() => sendDaily(db, process.argv.includes('--dry'))).catch(e => { console.error(e.message); process.exit(1); });
+  const { scrape, db, ready } = require('./server');
+  ready.then(() => scrape()).then(() => sendDaily(db, process.argv.includes('--dry')))
+    .then(() => process.exit(0), e => { console.error(e.message); process.exit(1); }); // exit also closes the SQL connection
 }

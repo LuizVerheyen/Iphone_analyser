@@ -1,0 +1,25 @@
+# SQL Server for iPhone Deals. The app itself keeps running on Windows (install.ps1).
+#   Start:  docker compose up -d        Stop:  docker compose down   (data stays in the volume)
+# Reads MSSQL_SA_PASSWORD and DB_PORT from .env in this folder.
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: iphone-deals-db
+    restart: unless-stopped # comes back by itself whenever Docker Desktop starts
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express # free, also for non-test use; 10 GB per database is plenty
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?zet MSSQL_SA_PASSWORD in .env}
+    ports:
+      # 14333, not 1433: that port belongs to the SQL Server installed on Windows. Only reachable from this PC.
+      - "127.0.0.1:${DB_PORT:-14333}:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -Q \"SELECT 1\" -o /dev/null"]
+      interval: 10s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  mssql-data:

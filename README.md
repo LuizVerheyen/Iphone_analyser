@@ -17,24 +17,28 @@ Lokale Windows-app die iPhone-advertenties op [2dehands.be](https://www.2dehands
 ## Vereisten
 
 - Windows 10 of 11
-- [Node.js](https://nodejs.org) **20.12 of nieuwer** (geen andere dependencies, geen `npm install` nodig)
+- [Node.js](https://nodejs.org) **22 of nieuwer** (één dependency: `mssql`, installeert `install.ps1` zelf)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) voor de database (SQL Server in een container). Laat het meestarten met Windows.
 - Microsoft Edge (voor het app-venster; standaard aanwezig op Windows)
 - Een Telegram-account (optioneel, voor het dagelijkse bericht)
 
 ## Snel starten
+
+Start eerst **Docker Desktop**. Open daarna een nieuw PowerShell-venster, zodat `node --version` 22 of hoger toont.
 
 ```powershell
 git clone <repo-url> iphone-deals
 cd iphone-deals
 Copy-Item .env.example .env
 notepad .env                 # vul je Telegram-token en adressen in
-npm test                     # controleert de rekenlogica
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Daarna staat **iPhone Deals** op je bureaublad. De eerste scrape duurt ongeveer twee minuten.
+`install.ps1` maakt een databasewachtwoord aan in `.env`, installeert de dependencies, start de database met `docker compose up -d` en daarna de server. Daarna staat **iPhone Deals** op je bureaublad. De eerste keer haalt Docker SQL Server binnen (±1,5 GB). De eerste scrape duurt ongeveer twee minuten. Twee `database unavailable`-regels in `server.log` tijdens het opstarten zijn normaal: de server wacht tot de container klaar is.
 
-Liever zonder installatie proberen? `npm start` en open <http://localhost:3000>.
+Liever zonder installatie proberen? `npm install`, `docker compose up -d`, `npm start` en open <http://localhost:3000>.
+
+**Al een oudere versie met `data.json`?** Na `git pull`: draai `install.ps1` opnieuw. Bij de eerste start met een lege database wordt `data.json` automatisch geïmporteerd.
 
 ## Configuratie (`.env`)
 
@@ -54,6 +58,9 @@ Alle geheimen en persoonlijke instellingen staan in `.env`. Dat bestand staat in
 | `ALERT_EVERY_MIN` | `10` | Om de hoeveel minuten we naar nieuwe advertenties kijken. |
 | `KEEP_AWAKE` | `1` | Pc niet laten slapen zolang de server draait; `0` zet dit uit. |
 | `PORT` | `3000` | Poort van het dashboard. |
+| `MSSQL_SA_PASSWORD` | – | Wachtwoord van de database. `install.ps1` maakt het aan. |
+| `DB_PORT` | `14333` | Poort van de database-container (1433 blijft vrij voor een SQL Server op Windows). |
+| `DB_NAME` | `iphone_deals` | Naam van de database. |
 
 Na een wijziging in `.env`: herstart de server (zie Problemen oplossen) of log opnieuw in.
 
@@ -92,14 +99,19 @@ Werkende toestellen aan minder dan de helft van de marktprijs krijgen "verdacht 
 | `npm run daily` | Scrapet en stuurt nu het Telegram-bericht. |
 | `npm run daily:dry` | Scrapet en toont het bericht zonder te versturen. |
 | `install.ps1` | Achtergrondserver bij login + bureaublad-icoon. |
-| `install.ps1 -Uninstall` | Verwijdert taak en icoon; je data blijft staan. |
+| `install.ps1 -Uninstall` | Verwijdert taak en icoon; de database-container en je data blijven staan. |
+| `docker compose ps` | Toont of de database draait. |
+| `docker compose down` | Stopt de database (de data blijft in het volume). |
 
 ## Projectstructuur
 
 ```
-server.js          HTTP-server, scraper (2dehands + mobilesentrix), planning en opslag
+server.js          HTTP-server, scraper (2dehands + mobilesentrix) en planning
+store.js           Opslag in SQL Server (laden bij de start, wijzigingen terugschrijven)
+docker-compose.yml SQL Server-container met een volume voor de data
 lib.js             Pure rekenlogica: model, defecten, onderdelen, waarde, rijtijd + .env-config
-lib.test.js        Tests (node:test)
+lib.test.js        Tests van de rekenlogica (node:test)
+store.test.js      Test van opslaan en terugladen (overgeslagen zonder database)
 daily.js           Dagelijks Telegram-bericht
 index.html         Dashboard (vanilla HTML/CSS/JS, geen build-stap)
 start-server.vbs   Start de server onzichtbaar en herstart hem bij een crash
@@ -108,7 +120,30 @@ app.ico            App-icoon
 .env.example       Sjabloon voor je configuratie
 ```
 
-Lokaal aangemaakt en niet in git: `.env`, `data.json` (alle advertenties en onderdelenprijzen), `server.log`.
+Lokaal aangemaakt en niet in git: `.env`, `server.log`, `node_modules/`.
+
+## Waar de data staat
+
+Alles staat in SQL Server, in de Docker-container `iphone-deals-db`. De bestanden zitten in het Docker-volume `iphone-deals_mssql-data`, dus ze blijven bewaard bij `docker compose down` en bij een herstart. De database bekijken in **SSMS** (SQL Server Management Studio):
+
+| Veld | Waarde |
+|---|---|
+| Server name | `127.0.0.1,14333`: gebruik niet `localhost` (zie Problemen oplossen) en zet er een komma tussen, geen dubbelpunt |
+| Authentication | SQL Server Authentication |
+| Login | `sa` |
+| Password | de waarde na `MSSQL_SA_PASSWORD=` in `.env`: `Select-String -Path .env -Pattern '^MSSQL_SA_PASSWORD='` |
+| Encryption | Mandatory, met **Trust server certificate** aangevinkt |
+
+Daarna vind je onder **Databases → iphone_deals → Tables**:
+
+| Tabel | Inhoud |
+|---|---|
+| `listings` | Elke advertentie die ooit gezien is: titel, beschrijving, prijs, stad, coördinaten, link, foto, `posted`, `first_seen`, `last_seen` |
+| `parts` | Onderdelenprijzen per model (incl. btw) en wanneer ze opgehaald zijn |
+| `alerted` | Advertenties waarvoor al een directe melding verstuurd is |
+| `state` | `lastScrape` (laatste volledige scrape) en `lastSent` (dag van het ochtendbericht) |
+
+Winst, reparatiekost en rijtijd worden niet opgeslagen: die berekent `lib.js` telkens opnieuw. Bij de allereerste start met een lege database wordt een bestaand `data.json` (de vroegere opslag) automatisch geïmporteerd. Het bestand blijft daarna staan als back-up.
 
 ## Best practices
 
@@ -118,10 +153,12 @@ Lokaal aangemaakt en niet in git: `.env`, `data.json` (alle advertenties en onde
 - **Scrape beleefd.** De app wacht tussen elke aanvraag en haalt om de 10 minuten enkel de nieuwste ±90 advertenties op en één keer per uur alles. Verlaag die intervallen niet: zo blijft je IP welkom en belast je de sites niet.
 - **Gebruik de data enkel voor jezelf.** Advertenties en prijzen zijn van 2dehands, de verkopers en mobilesentrix. Publiceer of verkoop ze niet.
 - **Controleer altijd zelf de foto's en de verkoper** voor je ergens heen rijdt. De defectherkenning werkt op trefwoorden en mist dingen.
-- **Back-up** is enkel nodig voor `data.json` als je de historiek van de grafiek wil bewaren; al de rest staat in git of `.env`.
+- **Back-up** is enkel nodig voor de database als je de historiek wil bewaren: `docker exec iphone-deals-db /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "<wachtwoord>" -C -Q "BACKUP DATABASE iphone_deals TO DISK='/var/opt/mssql/iphone_deals.bak'"`. Al de rest staat in git of `.env`.
 
 ## Problemen oplossen
 
+- **`database unavailable` in `server.log`:** Docker Desktop draait niet of de container staat uit. Start Docker Desktop of `docker compose up -d`; de server probeert om de 10 s opnieuw.
+- **SSMS: "The remote computer refused the network connection" (Error 1225):** je gebruikt `localhost`. Dat wordt IPv6 (`::1`), maar de container luistert alleen op IPv4. Gebruik `127.0.0.1,14333`. Met `localhost,1433` kom je op de SQL Server van Windows zelf, niet op deze database.
 - **Dashboard laadt niet:** kijk in `server.log`. Draait de taak? `Get-ScheduledTask -TaskName 'iPhone deals server'`
 - **Server herstarten na een wijziging:** `install.ps1 -Uninstall` en daarna `install.ps1`, of opnieuw inloggen op Windows.
 - **Geen Telegram-bericht:** `npm run daily` toont de fout. "Stuur eerst een bericht" betekent dat je bot nog geen `/start` kreeg.

@@ -1,12 +1,12 @@
-// Scrapes 2dehands.be iPhone listings + mobilesentrix.eu part prices, stores them in data.json,
-// and serves the dashboard on http://localhost:3000. Run: node server.js
+// Scrapes 2dehands.be iPhone listings + mobilesentrix.eu part prices, stores them in SQL Server
+// (store.js, docker-compose.yml), and serves the dashboard on http://localhost:3000. Run: node server.js
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const L = require('./lib');
+const store = require('./store');
 
 const PORT = +(process.env.PORT || 3000);
-const DATA = path.join(__dirname, 'data.json');
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' };
 const FULL_EVERY_MIN = 60;
 const QUICK_EVERY_MIN = +(process.env.ALERT_EVERY_MIN || 10);
@@ -14,12 +14,10 @@ const FULL_PAGES = 50, QUICK_PAGES = 3; // quick = only the ~90 newest ads, to a
 const PARTS_MAX_AGE_H = 24;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// shortcut: one JSON file holds everything, move to SQLite if it grows past ~50 MB
-let db = fs.existsSync(DATA) ? JSON.parse(fs.readFileSync(DATA, 'utf8')) : { listings: {}, parts: {}, lastScrape: null };
-function save() { // write-then-rename so a crash mid-write never corrupts the store
-  fs.writeFileSync(DATA + '.tmp', JSON.stringify(db));
-  fs.renameSync(DATA + '.tmp', DATA);
-}
+// shortcut: everything is kept in memory as well (fine for tens of thousands of ads), query SQL directly if it grows far past that
+const db = { listings: {}, parts: {}, lastScrape: null };
+const ready = store.load(db);
+const save = () => store.save(db);
 
 async function scrapeListings(pages) {
   const now = new Date().toISOString();
@@ -76,18 +74,20 @@ async function scrape(pages = FULL_PAGES) {
     await scrapeParts();
     const now = new Date().toISOString();
     if (pages === FULL_PAGES) db.lastScrape = now; // "still online" is judged against full scrapes only
-    save();
+    await save();
     console.log(`${now} ${pages === FULL_PAGES ? 'scrape' : 'quick scrape'} ok: ${fresh} new, ${Object.keys(db.listings).length} stored`);
   } catch (e) {
-    save(); // keep whatever pages did arrive
     console.error('scrape failed:', e.message);
+    await save().catch(e2 => console.error('save failed:', e2.message)); // keep whatever pages did arrive
   } finally { running = false; }
 }
 
-module.exports = { scrape, db };
+module.exports = { scrape, db, ready };
 if (require.main !== module) return; // daily.js reuses the scraper without starting the server
 
-http.createServer((req, res) => {
+// No database yet (Docker still starting): exit, start-server.vbs tries again 10 s later.
+ready.catch(e => { console.error('database unavailable:', e.message); process.exit(1); });
+ready.then(() => http.createServer((req, res) => {
   if (req.url === '/api/data') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ lastScrape: db.lastScrape, running, config: L.CONFIG, listings: L.evaluate(Object.values(db.listings), db.parts) }));
@@ -99,7 +99,7 @@ http.createServer((req, res) => {
     return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
   }
   res.writeHead(404); res.end();
-}).listen(PORT, '127.0.0.1', () => console.log(`Dashboard: http://localhost:${PORT}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`Dashboard: http://localhost:${PORT}`)));
 
 // Keep Windows from idle-sleeping while the server runs (works on mains power). The helper
 // waits on stdin, so it exits, and releases the request, as soon as this process dies.
@@ -126,10 +126,9 @@ async function tick() {
   lastRun = Date.now();
   if (fullDue) lastFull = lastRun;
   await scrape(fullDue ? FULL_PAGES : QUICK_PAGES);
-  try { await sendAlerts(db); save(); } catch (e) { console.error('alert failed:', e.message); }
+  try { await sendAlerts(db); await save(); } catch (e) { console.error('alert failed:', e.message); }
   if (!sendDue) return;
   lastSendTry = Date.now(); // on failure, retry after an hour instead of every minute
-  try { await sendDaily(db); db.lastSent = today; save(); } catch (e) { console.error('telegram failed:', e.message); }
+  try { await sendDaily(db); db.lastSent = today; await save(); } catch (e) { console.error('telegram failed:', e.message); }
 }
-tick();
-setInterval(tick, 60e3);
+ready.then(() => { tick(); setInterval(tick, 60e3); });
