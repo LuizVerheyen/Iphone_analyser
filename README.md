@@ -2,6 +2,10 @@
 
 Lokale Windows-app die iPhone-advertenties op [2dehands.be](https://www.2dehands.be) volgt en per toestel berekent of het een goede koop is: wat een eventuele reparatie kost (onderdelenprijzen van [mobilesentrix.eu](https://www.mobilesentrix.eu)), voor hoeveel je het kan doorverkopen, hoeveel winst je maakt en hoe ver je ervoor moet rijden. Elke ochtend krijg je de beste deals via Telegram.
 
+![Demo van iPhone Deals: dashboard, beste deal, zoeken, reparatiekost en Telegram-melding](docs/demo.gif)
+
+<sub>Demo met verzonnen advertenties; geen echte verkopers of adressen.</sub>
+
 ## Functies
 
 - Dashboard met de beste deals, kapotte en werkende toestellen, filters op model, rijtijd en zoekterm.
