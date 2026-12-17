@@ -56,11 +56,11 @@
   .spin svg { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  main { max-width: 1400px; margin: auto; padding: 20px 24px 48px; display: grid; gap: 20px; }
+  main { max-width: 1400px; margin: auto; padding: 20px 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
 
   /* KPI tiles */
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
   .kpi { padding: 16px 18px; }
   .kpi .label { font-size: 13px; color: var(--text-2); }
   .kpi .value { font-size: 28px; font-weight: 650; letter-spacing: -.01em; margin-top: 2px; }
@@ -68,7 +68,7 @@
 
   /* Filters */
   .filters { position: sticky; top: 61px; z-index: 5; padding: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+  .seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
   .seg button { border: 0; background: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 550; color: var(--text-2); white-space: nowrap; }
   .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
   .seg .count { font-size: 12px; margin-left: 4px; color: var(--text-2); }
@@ -104,7 +104,7 @@
 
   /* Listings */
   .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
   .deal { display: grid; grid-template-rows: auto 1fr; overflow: hidden; transition: transform .15s, box-shadow .15s; }
   .deal:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgb(0 0 0 / .08); }
   .deal.is-deal { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
