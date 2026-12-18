@@ -10,6 +10,8 @@
     color-scheme: light;
     --bg: #f4f5f7; --surface: #ffffff; --surface-2: #f8f9fb; --line: #e3e6eb;
     --text: #191919; --text-2: #5f6670; --accent: #257de0; --accent-ink: #1b64be; --accent-soft: #e8f1fd;
+    /* fills under white text: 4.5:1 or more in both modes */
+    --accent-fill: #0071ec; --good-fill: #0a7d1d;
     --good: #0aac23; --good-ink: #0a7d1d; --good-soft: #e9f8ec;
     --warn: #fbb315; --warn-ink: #8a5a00; --warn-soft: #fff6e0;
     --bad: #dc3c3d; --bad-ink: #b42828; --bad-soft: #fdecec;
@@ -21,7 +23,7 @@
     :root {
       color-scheme: dark;
       --bg: #111214; --surface: #191919; --surface-2: #202124; --line: #2c2e33;
-      --text: #efefef; --text-2: #9c9c9c; --accent: #338ced; --accent-ink: #84b9f3; --accent-soft: #15273d;
+      --text: #efefef; --text-2: #9c9c9c; --accent: #338ced; --accent-ink: #84b9f3; --accent-soft: #15273d; --accent-fill: #0974df;
       --good-ink: #4cd164; --good-soft: #12301a; --warn-ink: #fbb315; --warn-soft: #33290f;
       --bad-ink: #f07777; --bad-soft: #3a1818; --bar: #338ced; --bar-on: #84b9f3; --grid: #26282c;
       --shadow: none;
@@ -49,7 +51,7 @@
   button, select, input { font: inherit; color: inherit; }
   .btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 550; }
   .btn:hover { background: var(--surface-2); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
   .btn.primary:hover { filter: brightness(1.08); }
   .btn:disabled { opacity: .6; cursor: progress; }
   .btn svg { width: 16px; height: 16px; }
@@ -112,8 +114,8 @@
   .media img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .badges { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
   .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; padding: 3px 8px; border-radius: 99px; background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .2); }
-  .badge.good { background: var(--good-ink); color: #fff; }
-  .badge.new { background: var(--accent); color: #fff; }
+  .badge.good { background: var(--good-fill); color: #fff; }
+  .badge.new { background: var(--accent-fill); color: #fff; }
   .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
   .title-row { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
   .model { font-weight: 650; font-size: 16px; line-height: 1.3; }
