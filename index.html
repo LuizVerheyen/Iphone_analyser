@@ -127,7 +127,7 @@
   .price { text-align: right; white-space: nowrap; }
   .price b { font-size: 1.25rem; font-weight: 700; }
   .price small { display: block; font-size: 0.75rem; color: var(--text-2); }
-  .money { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border-radius: 9px; overflow: hidden; border: 1px solid var(--line); }
+  .money { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1px; background: var(--line); border-radius: 9px; overflow: hidden; border: 1px solid var(--line); }
   .money div { background: var(--surface-2); padding: 8px 10px; }
   .money span { display: block; font-size: 0.75rem; color: var(--text-2); }
   .money b { font-size: 0.9375rem; }
@@ -237,9 +237,10 @@
     </div>
     <details class="help"><summary>Hoe lees je een kaart?</summary>
       <dl>
-        <div><dt>Winst</dt><dd>Verkoop − reparatie − vraagprijs. Bij "bieden vanaf" is dat het startbod, dus de echte winst is vaak lager.</dd></div>
+        <div><dt>Winst</dt><dd>Verkoop − reparatie − vraagprijs. Alleen bij een vaste prijs.</dd></div>
         <div><dt>Verkoop</dt><dd>Middelste vraagprijs van werkende toestellen van hetzelfde model, maal <span id="helpFactor">0,9</span>.</dd></div>
         <div><dt>Koop max</dt><dd>Verkoop − reparatie − <span id="helpMin">€ 60</span> minimumwinst. Betaal niet meer dan dit.</dd></div>
+        <div><dt>Bied max en biedkans</dt><dd>Bij "bieden vanaf" weet je de eindprijs niet, dus tonen we geen winst. Bied niet meer dan dit bedrag. Een biedkans is een startbod dat er nog onder ligt.</dd></div>
         <div><dt>Defect gegokt</dt><dd>De advertentie zegt niet wat er kapot is, dus we rekenen met een scherm.</dd></div>
         <div><dt>Verdacht goedkoop</dt><dd>Werkend toestel onder de helft van de marktprijs: oplichting, namaak of lokbod?</dd></div>
         <div><dt>Rijtijd</dt><dd>Een schatting op basis van de afstand in vogelvlucht.</dd></div>
@@ -256,7 +257,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const fmt = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const eur = n => n == null ? '–' : fmt.format(n);
 const PART = { screen: 'Scherm', battery: 'Batterij', backglass: 'Achterglas', port: 'Laadpoort', camera: 'Camera' };
-const VIEWS = [['deals', 'Goede deals'], ['broken', 'Kapot'], ['working', 'Werkend'], ['all', 'Alles']];
+const VIEWS = [['deals', 'Goede deals'], ['bids', 'Biedkansen'], ['broken', 'Kapot'], ['working', 'Werkend'], ['all', 'Alles']];
 const PAGE = 60;
 const STORE = 'iphone-deals-filters';
 
@@ -322,7 +323,7 @@ function rideOk(l) {
   const homes = state.from === 'any' ? Object.keys(l.rides) : [state.from];
   return homes.some(h => l.rides[h] && l.rides[h].min <= +state.maxMin);
 }
-const inView = (l, v) => v === 'all' || (v === 'deals' && l.deal) || (v === 'broken' && l.damage.broken) || (v === 'working' && !l.damage.broken);
+const inView = (l, v) => v === 'all' || (v === 'deals' && l.deal) || (v === 'bids' && l.bidChance) ||(v === 'broken' && l.damage.broken) || (v === 'working' && !l.damage.broken);
 
 // Everything except the view tab and the day, so tab counts stay meaningful.
 function baseFiltered() {
@@ -346,7 +347,8 @@ function render() {
 
 function sorter() {
   return {
-    profit: (a, b) => (b.profit ?? -1e9) - (a.profit ?? -1e9),
+    // ads without a profit (bids) tie here: newest first, a low starting bid says nothing
+    profit: (a, b) => (b.profit ?? -1e9) - (a.profit ?? -1e9) || b.posted.localeCompare(a.posted) || b.firstSeen.localeCompare(a.firstSeen),
     posted: (a, b) => b.posted.localeCompare(a.posted) || b.firstSeen.localeCompare(a.firstSeen),
     price: (a, b) => (a.price || 1e9) - (b.price || 1e9),
     ride: (a, b) => bestRide(a) - bestRide(b),
@@ -363,7 +365,7 @@ function renderKpis() {
   const deals = live.filter(l => l.deal);
   const best = deals.reduce((m, l) => l.profit > (m?.profit ?? -1e9) ? l : m, null);
   const tiles = [
-    ['Goede deals nu', deals.length, `van ${live.length} actieve advertenties`],
+    ['Goede deals nu', deals.length, `van ${live.length} actieve · ${live.filter(l => l.bidChance).length} biedkansen`],
     ['Beste winst', eur(best?.profit), best ? esc(best.modelLabel) + ' aan ' + eur(best.price) : '–'],
     ['Nieuw vandaag', live.filter(l => l.posted === today()).length, 'iPhone-advertenties'],
     ['Kapot / te herstellen', live.filter(l => l.damage.broken).length, 'met reparatiekost berekend'],
@@ -406,7 +408,7 @@ function card(l) {
   const d = l.damage;
   const storage = l.storage ? (l.storage >= 1024 ? '1 TB' : l.storage + ' GB') : '';
   const isNew = Date.now() - Date.parse(l.firstSeen) < 864e5;
-  const badges = (l.deal ? '<span class="badge good">Goede deal</span>' : '') + (isNew ? '<span class="badge new">Nieuw</span>' : '');
+  const badges = (l.deal ? '<span class="badge good">Goede deal</span>' : '') + (l.bidChance ? '<span class="badge">Biedkans</span>' : '') +(isNew ? '<span class="badge new">Nieuw</span>' : '');
   const cond = !d.broken ? '<span class="tag ok">Werkt</span>'
     : l.repairParts.map(p => `<span class="tag fix">${PART[p.part]} ${p.cost == null ? '?' : eur(p.cost)}</span>`).join('')
       + (d.guessed ? '<span class="tag warn" title="De advertentie zegt niet wat er kapot is; we rekenen met een scherm">Defect gegokt: scherm</span>' : '');
@@ -427,9 +429,9 @@ function card(l) {
         <div class="price">${price}</div>
       </div>
       <div class="money num">
-        <div><span>Winst</span><b class="${l.profit > 0 ? 'pos' : l.profit < 0 ? 'neg' : ''}">${l.profit == null ? '–' : (l.profit > 0 ? '+' : '') + eur(l.profit)}</b></div>
+        ${l.priceType === 'MIN_BID' ? '' : `<div><span>Winst</span><b class="${l.profit > 0 ? 'pos' : l.profit < 0 ? 'neg' : ''}">${l.profit == null ? '–' : (l.profit > 0 ? '+' : '') + eur(l.profit)}</b></div>`}
         <div title="Mediaan van ${l.sellBasis} werkende advertenties × ${data.config.sellFactor}"><span>Verkoop</span><b>${eur(l.sellPrice)}</b></div>
-        <div title="Verkoopprijs − reparatie − ${eur(data.config.minProfit)} minimumwinst"><span>Koop max</span><b>${eur(l.goodBuy)}</b></div>
+        <div title="Verkoopprijs − reparatie − ${eur(data.config.minProfit)} minimumwinst"><span>${l.priceType === 'MIN_BID' ? 'Bied max' : 'Koop max'}</span><b>${eur(l.goodBuy || null)}</b></div>
       </div>
       <div class="state">${cond}${risks}</div>
       <div class="rides">${Object.keys(l.rides).map(ride).join('')}</div>

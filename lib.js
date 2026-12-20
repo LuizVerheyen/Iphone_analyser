@@ -64,7 +64,7 @@ const NEGATED = /\b(geen|zonder|nooit|niets|no|not|nothing|pas de|pas d'|aucun|a
 // Returns { broken, parts: ['screen', ...], guessed, faceId, locked }
 function detectDamage(title, description) {
   const text = norm(title + ' ' + description).replace(NEGATED, ' ');
-  const locked = /icloud ?lock|activation lock|gebonden aan icloud|bloqu[ée] icloud/.test(text);
+  const locked = /icloud ?lock|activation lock|gebonden aan icloud|bloqu[ée] icloud|(inloggegevens|apple ?id) (kwijt|vergeten)/.test(text);
   const faceId = /face ?id (werkt niet|defect|kapot|ne fonctionne|not working|hs)|zonder face ?id|sans face ?id|no face ?id|face ?id ?(x|❌)/.test(norm(title + ' ' + description));
   const broken = BROKEN.test(text) || faceId || locked;
   const parts = broken ? Object.keys(PARTS).filter(p => PARTS[p].test(text)) : [];
@@ -138,21 +138,23 @@ function evaluate(listings, partsByModel) {
     const parts = partsByModel[l.model ? partsSlug(l.model) : ''] || null;
     const costs = l.damage.parts.map(p => parts ? parts[p] : null);
     const repairCost = costs.includes(null) ? null : Math.round(costs.reduce((a, b) => a + b, 0));
-    const suspicious = !l.damage.broken && sellPrice != null && l.price > 0 && l.price < sellPrice * 0.5;
+    const bid = l.priceType === 'MIN_BID'; // a starting bid is not what you will pay: no profit, never "cheap"
+    const suspicious = !bid && !l.damage.broken && sellPrice != null && l.price > 0 && l.price < sellPrice * 0.5;
     const risky = l.damage.faceId || l.damage.locked || suspicious;
     const goodBuy = sellPrice != null && repairCost != null && !risky ? Math.max(0, sellPrice - repairCost - CONFIG.minProfit) : null;
-    const profit = sellPrice != null && repairCost != null && l.price > 0 && !l.damage.locked ? sellPrice - repairCost - l.price : null;
+    const profit = !bid && sellPrice != null && repairCost != null && l.price > 0 && !l.damage.locked ? sellPrice - repairCost - l.price : null;
+    const within = goodBuy != null && l.price > 0 && l.price <= goodBuy;
     return {
       ...l, modelLabel: modelLabel(l.model), sellPrice, sellBasis: ref ? ref.length : 0, repairCost,
       repairParts: l.damage.parts.map((p, i) => ({ part: p, cost: costs[i] })), goodBuy, profit,
-      suspicious, deal: goodBuy != null && l.price > 0 && l.price <= goodBuy,
+      suspicious, deal: !bid && within, bidChance: bid && within,
       rides: Object.fromEntries(Object.entries(CONFIG.homes).map(([k, h]) => [k, ride(h, l.lat, l.lon)])),
     };
   });
 }
 
 // Ads that are not a phone for sale: wanted ads, buyers, accessories, loose parts, fakes.
-const NOT_A_PHONE = /\b(gezocht|zoek|zoekt|opzoek|op zoek|recherche|cherche|wanted|ruil|verkoop je|wij kopen|we kopen|inkoop|rachat|j'ach[eè]te|hoesje|hoes|case|coque|decoded|cover|screenprotector|protection|lader|chargeur|chinois|replica|kopie|copie|clone|dummy|fake|namaak|imitation)\b|^(ecran|écran|vitre|scherm|batterij|batterie|achterkant|camera)\b|\b(voor|pour|for) (een |un |une )?iphone/i;
+const NOT_A_PHONE = /\b(gezocht|zoek|zoekt|opzoek|op zoek|recherche|cherche|wanted|ruil|verkoop je|wij kopen|we kopen|inkoop|rachat|j'ach[eè]te|hoesje|hoes|case|coque|decoded|cover|screenprotector|protection|lader|chargeur|chinois|replica|kopie|copie|clone|dummy|fake|namaak|imitation)\b|^(ecran|écran|vitre|scherm|batterij|batterie|achterkant|camera|tempered|gehard glas|verre tremp[ée])(?![a-z])|\b(voor|pour|for) (een |un |une )?iphone/i;
 
 // Deals worth an instant message: enough profit and not reported before.
 const pickAlerts = (items, alerted, minProfit) => items.filter(l => l.deal && l.profit >= minProfit && !alerted[l.id]).sort((a, b) => b.profit - a.profit);

@@ -88,8 +88,8 @@ De app bewaart bewust **geen** 2dehands-wachtwoord: een automatische login loopt
 | **Defect** | Trefwoorden in titel en beschrijving (`kapot`, `barst`, `écran cassé`, `batterij 78%`, …). Ontkenningen zoals "geen barsten" tellen niet. Zegt een advertentie niet wát er kapot is, dan rekenen we met een scherm en tonen we "defect gegokt". |
 | **Reparatie** | Goedkoopste degelijke aftermarket-onderdeel per type op mobilesentrix.eu (OLED-toestellen krijgen een OLED-scherm), + 21% btw. Enkel onderdelen, geen arbeid. |
 | **Verkoop** | Mediaan van de vraagprijs van werkende toestellen van hetzelfde model (en opslag, bij genoeg voorbeelden) × `SELL_FACTOR`. |
-| **Winst** | Verkoop − reparatie − vraagprijs. Niet getoond bij iCloud-lock. |
-| **Koop max** | Verkoop − reparatie − `MIN_PROFIT`. Een advertentie onder deze prijs is een *goede deal*. |
+| **Winst** | Verkoop − reparatie − vraagprijs. Niet getoond bij iCloud-lock of bij "bieden vanaf". |
+| **Koop max / Bied max** | Verkoop − reparatie − `MIN_PROFIT`. Een vaste prijs hieronder is een *goede deal*; een startbod hieronder is een *biedkans* (geen winstcijfer, geen Telegram-melding). |
 | **Rijtijd** | Rechte afstand × 1,3 aan gemiddeld 70 km/u. Een schatting, geen routeplanner. |
 
 Werkende toestellen aan minder dan de helft van de marktprijs krijgen "verdacht goedkoop" en zijn nooit een goede deal.

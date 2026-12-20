@@ -20,7 +20,7 @@ function message(deals, header) {
       ? `🔧 Reparatie nodig: ${l.repairParts.map(p => `${PART[p.part]} €${Math.round(p.cost)}`).join(' + ')}${l.damage.guessed ? ' (gok: defect niet gespecificeerd)' : ''}`
       : '✅ Werkt, geen reparatie nodig';
     const ride = h => l.rides[h] ? `${h} ${l.rides[h].min} min (${l.rides[h].km} km)` : `${h} ?`;
-    return `${i + 1}. ${isNew}<a href="${esc(l.url)}">${esc(l.modelLabel + storage)}</a> – €${Math.round(l.price)}${l.priceType === 'MIN_BID' ? ' (bieden vanaf)' : ''}\n`
+    return `${i + 1}. ${isNew}<a href="${esc(l.url)}">${esc(l.modelLabel + storage)}</a> – €${Math.round(l.price)}\n`
       + `<i>${esc(l.title)}</i>\n`
       + `💶 Winst ±€${l.profit} (verkoop ±€${l.sellPrice}, koop max €${l.goodBuy})\n`
       + `${repair}\n`

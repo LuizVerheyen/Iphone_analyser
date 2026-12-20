@@ -63,6 +63,22 @@ test('evaluate: profit and deal', () => {
   assert.ok(b.deal);
 });
 
+test('evaluate: a starting bid is a chance, never a deal or a profit', () => {
+  const working = [400, 420, 440].map((price, i) => ({ id: 'w' + i, title: 'iPhone 13 128GB', description: '', price, priceType: 'FIXED' }));
+  const bid = (id, price) => ({ id, title: 'iPhone 13 128GB', description: '', price, priceType: 'MIN_BID' });
+  const out = L.evaluate([...working, bid('low', 5), bid('high', 900)], {});
+  const [low, high] = ['low', 'high'].map(id => out.find(x => x.id === id));
+  assert.deepStrictEqual([low.deal, low.profit, low.bidChance, low.suspicious], [false, null, true, false]);
+  assert.strictEqual(low.goodBuy, low.sellPrice - L.CONFIG.minProfit);
+  assert.deepStrictEqual([high.deal, high.bidChance], [false, false]);
+  assert.strictEqual(out.find(x => x.id === 'w0').bidChance, false);
+});
+
+test('screen protectors are not phones, lost logins mean locked', () => {
+  assert.deepStrictEqual(L.evaluate([{ id: 1, title: 'Tempered Glass Privacy Iphone 17', description: '', price: 4 }], {}), []);
+  assert.ok(L.detectDamage('Iphone 12, inloggegevens kwijt.', '').locked);
+});
+
 test('filters non-phones and loose spellings', () => {
   assert.strictEqual(L.parseModel('I phone 17 pro blauw 512 GB').model, '17 pro');
   assert.strictEqual(L.parseModel('iphon 12 promax').model, '12 pro max');
