@@ -1,0 +1,226 @@
+# PhoneDeals: design and frontend contract
+
+Dashboard for one user who resells repaired iPhones. UI language: Dutch (Belgium). Name in the UI: **PhoneDeals**.
+Repo, folder, Windows task and database keep their old names.
+
+## Hard rules
+
+- Vanilla JS (ES modules), no build step, no framework. Only `maplibre-gl` and `motion` as extra packages.
+- `lib.js` calculations do not change. Never show a number the data does not contain: missing = "onbekend" or left out.
+- All scraped text (title, description, city, url, image) is escaped with `esc()` before it goes into HTML, map popups included.
+  Links and images only with an `https:` URL.
+- **Never run `node server.js` or `npm run daily*`**: they scrape, send Telegram messages and write to the real database.
+  Preview on the dev server, http://localhost:3100. Never read, copy or print any `.env*` file.
+- Workers do not commit, push, or touch files they do not own.
+
+## Files
+
+| File | Owner task |
+|---|---|
+| `server.js`, `web.js`, `store.js`, `*.test.js`, `package.json` | server |
+| `public/index.html`, `css/tokens.css`, `css/base.css`, `js/main.js`, `js/state.js`, `js/format.js`, `js/ui.js`, `js/theme.js`, `js/anim.js`, `js/filters.js` | foundation |
+| `public/js/deals.js`, `js/detail.js`, `css/deals.css`, `css/detail.css` | cards |
+| `public/js/map.js`, `css/map.css`, `js/map-style.js` | map |
+| `public/js/stats.js`, `css/stats.css` | analytics |
+
+The old root `index.html` is the behaviour reference. Leave it alone; it goes at release.
+
+## API (frozen)
+
+- `GET /api/data` -> `{ lastScrape, running, config: { homes: ["Naam", ...], minProfit, sellFactor, alertMinProfit, ... }, listings }`.
+  `homes` is a list of names; coordinates never leave the server. Listing fields: see `evaluate()` in `lib.js` plus `scrapeListings()` in `server.js`.
+- `GET /api/history?id=<listing id>` -> `[{ at: ISO, price, priceType }]`, oldest first, `[]` when unknown.
+- `POST /api/scrape` -> 202, or 429 during the cooldown.
+- Static: `/` = `public/index.html`, `/css/*`, `/js/*`, `/vendor/motion.js`, `/vendor/maplibre/<file>`, `/app.ico`.
+
+## Module contract
+
+- `state.js`: `state` (filters `view, model, maxMin, from, q, sort, minProfit, day`; persisted under localStorage `iphone-deals-filters`
+  except `day`; old saved values must keep working), `data`, `setFilter(patch)`, `subscribe(fn)`, `selectors`: `live()`, `filtered()` (all filters, sorted),
+  `inTab(list, view)`, `byId(id)`, `isLive(l)`. `load()` keeps the last good data when a request fails.
+- Each view module exports `mount(el)`, `update()`, `show()`, `hide()`. `main.js` imports the view on first visit (`import()`), so MapLibre loads only when the map opens.
+- `detail.js` exports `openDetail(id, { from })` and `closeDetail()`; it dispatches `detail:open` / `detail:close` on `document` with `{ id }`.
+- `anim.js` is the only file that touches Motion: `spring(el, ...)`, `stagger(els)`, `countUp(el, to, format)`, `viewTransition(fn)`, `reduced()`.
+  With `prefers-reduced-motion`, everything jumps to its end state. Content is visible even if an animation never runs.
+
+`load()` runs every 5 minutes, and every 5 s during a manual scrape. Updates are keyed by listing id: existing cards are not rebuilt,
+entrance animations do not replay, open panels, previews, focus and scroll position survive.
+
+## Look
+
+Calm, dense where you compare, roomy around it. Emerald belongs to profit only: it is never decoration. Primary buttons are ink
+(near-black on light, near-white on dark). No gradients behind text. Glass (blur 20px, 72-80% surface) only for things that float over content:
+top bar, bottom navigation, map controls, map preview.
+
+Type: Geist (Google Fonts, `display=swap`, system fallback), 400/500/600. Tabular figures for every number.
+Sizes in rem: 12, 13, 14, 16, 20, 28, clamp(32-48)px. Headings -0.02em, body 0. Spacing: 4, 8, 12, 16, 24, 32, 48, 64.
+Radius: 8 control, 12 inner, 16 card, 24 sheet, full for chips.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--bg` | #f6f6f4 | #0e1011 |
+| `--surface` | #ffffff | #16191a |
+| `--raised` | #ffffff | #1e2224 |
+| `--sunken` | #ecedea | #0a0c0d |
+| `--line` | rgb(20 24 22 / .09) | rgb(255 255 255 / .08) |
+| `--line-strong` | rgb(20 24 22 / .18) | rgb(255 255 255 / .16) |
+| `--line-control` (added: control borders at 3:1, `--line-strong` is 1.5:1) | rgb(20 24 22 / .48) | rgb(255 255 255 / .36) |
+| `--text` | #141816 | #f1f3f2 |
+| `--text-2` | #59605c | #a3aba7 |
+| `--ink` / `--ink-on` | #141816 / #ffffff | #f1f3f2 / #101312 |
+| `--profit` (text) | #047857 | #34d399 |
+| `--profit-soft` | #e3f4ec | #10291f |
+| `--warn` (text) | #8a5a00 | #fbbf24 |
+| `--bad` (text) | #b42828 | #fca5a5 |
+| `--band-loss` | #b8243a | #e5484d |
+| `--band-zero` | #8b928e | #a3aba7 |
+| `--band-low` | #cf8300 | #eda51c |
+| `--band-good` | #08835b | #10b981 |
+| `--band-top` | #00b377 | #3df5b0 |
+
+Text needs 4.5:1, controls 3:1, on the surface they sit on; adjust a value slightly if one fails and note it here.
+Shadows (light): `0 1px 2px rgb(20 24 22/.05)`, raised `0 8px 24px -8px rgb(20 24 22/.14)`. Dark uses borders and lighter surfaces, shadow only under floating things.
+Motion tokens: fast 120 ms, base 220 ms, slow 360 ms; ease `cubic-bezier(.2,.8,.2,1)`; spring stiffness 420, damping 32; press = scale .97.
+
+Themes: `data-theme="light|dark"` on `<html>`, set by a tiny inline script before first paint. Choice `system|light|dark` in localStorage
+`phonedeals-theme`; `system` follows the OS live. The toggle is a three-way segmented control with a sliding thumb. Theme changes dispatch `themechange` on `document`.
+
+## Layout
+
+- >= 1024px: 72px icon rail with labels on the left (Deals, Kaart, Analyse; sliding active indicator; theme and refresh at the bottom). Content max 1440px.
+- 641-1023px: the same destinations in the top bar.
+- <= 640px: top bar with brand, status and refresh; glass bottom navigation with safe-area inset.
+- Hash routes `#/deals`, `#/kaart`, `#/analyse`; `?ad=<id>` opens the detail panel, so Back closes it.
+- Filter bar shared by all views, one row on desktop: tabs (Goede deals, Biedkansen, Kapot, Werkend, Alles, with counts), model, minimum profit, travel time + from,
+  search, sort. On mobile: tabs scroll, search stays, the rest sits behind a "Filters" button with a count, in a bottom sheet. Active filters as removable chips.
+- Keys: `/` search, `1` `2` `3` views, `Esc` closes. No shortcuts while typing.
+
+Keep from the old page: `isLive`, tab meaning, tab counts, travel-time logic, day filter, screen-reader announcements only on status changes, the
+"Hoe lees je een kaart?" explanation, 44px touch targets, `Meer tonen` in steps of 60, best-deal shortcut.
+
+## Deals view and card
+
+Header: number of good deals, then counters: average profit of good deals, highest profit, bid chances, new today. All from live listings.
+
+Card, in reading order: photo 4:3 (fallback phone icon; fixed ratio, no layout shift), **profit** as the largest number with its label, model + storage,
+asking price -> resale value on one line, condition tags, shortest travel time with km, city and age. A thin emerald edge marks `deal`.
+Bids show "Bied max" instead of profit. Hover: raise 2px, photo scale 1.03, quick actions (advertentie openen, op kaart tonen). Click opens the detail panel; Ctrl/middle click opens the ad.
+
+Detail panel: right side, 440px, from 1024px; bottom sheet below that (drag handle, swipe down to close, half and full height). Contents: photo, original title and description,
+the calculation as a sum (verkoop - reparatie per part - vraagprijs = winst), margin, buy/bid max, sample size behind the resale value, risks with explanation, travel per home,
+price history (step line from 2 points on; with 1 point "Nog geen prijswijziging gezien"), first seen / last seen, buttons "Open advertentie" and "Toon op kaart".
+Focus moves in and returns; `Esc` closes.
+
+Margin = profit / (asking price + repair cost). Only when profit is not null.
+
+## Map
+
+MapLibre GL with OpenFreeMap vector tiles (no key, no cost). Own light and dark style in `map-style.js`: quiet land and water, thin roads, few labels, no POIs. Attribution stays visible.
+
+- Source: GeoJSON of `filtered()` with coordinates, `cluster: true`, `promoteId: 'id'`; filters call `setData`, never reload the map. WebGL circle layers, no DOM markers for listings.
+- Bands (one constant, thresholds from `config`): loss < 0, zero = 0, low < `minProfit` (60), good < `alertMinProfit` (100), top >= `alertMinProfit`.
+- Radius: 6px at <= 0, square-root scale up to 22px at max(150, p95 of positive profit), clamped. Glow = second blurred circle, opacity by band.
+- Strong glow and pulse only for `deal` listings. `suspicious`, Face ID and iCloud-lock listings never glow: amber dashed-looking ring and a warning in the preview.
+- `profit == null` (bids, unknown): small hollow ring, label "winst onbekend" or "bod". Never drawn as EUR 0. Legend explains colour, size and ring.
+- Clusters: neutral glass circle with count, ring in the colour of the best deal inside. Click zooms; when members share one coordinate (2709 ads sit on 555 points) open a list of them instead.
+- Hover: preview card beside the marker (photo, model, storage, asking price, resale, profit large, margin, condition, city, km + minutes, age). `pointer-events: none` on the card, 80 ms close delay, flips at edges.
+  Keyboard and touch users reach the same through the list. Touch: tap opens the bottom sheet.
+- Click: selected ring, `easeTo` with padding for the panel, `openDetail`. Closing removes the ring.
+- Desktop: list (360px) beside the map, limited to the visible area, hover in list highlights marker and the other way round. Mobile: full-height map, button "Lijst".
+- Controls (glass): zoom, reset to all results, fullscreen (CSS fallback where the API is missing), legend. Homes are not shown.
+- If WebGL or tiles fail: say so and keep the list usable.
+
+## Analytics
+
+Live listings, follows the shared filters, sample sizes always visible. Hand-made SVG, one hue (`--profit`) plus neutrals; bands only in the profit distribution. Tooltip, keyboard focus and a table view per chart.
+
+1. Tiles: good deals, average profit of good deals, highest profit, live listings.
+2. Profit distribution: histogram, bins of EUR 50, outer bins open-ended, coloured by band, line at 0.
+3. New ads per day, 30 days: click filters on a day (existing behaviour).
+4. Asking price per model: median per posting week, working phones, no bids, price >= 50, at least 3 ads per point; pick a model; state that data starts in December 2026.
+5. Region: top 10 cities by number of good deals (fallback: ads), click searches the map there.
+6. Five most profitable deals, opens the detail panel.
+
+## States
+
+Skeletons in the shape of the content. Empty: what is filtered out and one button to clear. Error: "Server niet bereikbaar", last data stays, retry button.
+
+## Foundation reference
+
+Exports of the shared modules (`/js/...`) and the classes in `base.css`. `main.js` is the entry point: never import it.
+
+### How `main.js` drives a view
+
+`mount(el)` once, on the first visit; data may still be missing, so draw a skeleton there. `el` is an empty, visible `<section>`.
+`update()` after every data or filter change while the view is visible, and once before `show()` when something changed meanwhile.
+It never runs without `data`. Do not `subscribe` for this yourself. `show(params)` when the view appears or its address changes;
+`params` is a `URLSearchParams` without `ad`. `hide()` when it leaves. A view that fails to load or throws gets an error state; the rest keeps working.
+Without data and with a dead server the shell shows the error itself; with data it shows a toast with "Opnieuw". Scroll position is kept per view.
+
+**Routes.** Go somewhere with a plain link: `<a href="#/kaart?toon=ID">`, `#/analyse`. Every parameter except `ad` is yours, via `show(params)`.
+Do not touch `history`. **Detail panel:** call `openDetail(id, { from })` (`from` = element that gets the focus back, optional) and dispatch `detail:open` /
+`detail:close` with `{ id }`. The shell adds and removes `?ad=<id>`, handles Back, waits for data and catches unknown ids (`byId(id)` always exists when the shell opens it).
+When a button leaves the panel for another view, use only the link: the route change closes the panel. `closeDetail()` must do nothing when it is already closed.
+
+Headings: the shell has the `<h1>`, a view starts at `<h2>`. `document.body.dataset.route` is `deals`, `kaart` or `analyse`.
+
+### state.js
+
+| Export | |
+|---|---|
+| `state` | `{ view, model, maxMin, from, q, sort, minProfit, day }`; all strings, `''` = off, `day` = `'YYYY-MM-DD'` or `null`. Read only: change it with `setFilter` |
+| `data`, `loadError` | live bindings; `data` is `null` until the first good load |
+| `status()` | `'loading'`, `'ok'`, `'busy'` (server scrapes) or `'error'` |
+| `setFilter(patch)`, `clearFilters()` | invalid values are ignored; clear leaves tab, sorting and `from` alone |
+| `subscribe(fn)` -> unsubscribe | `fn('data' / 'filter' / 'status')`; for shell parts, views get `update()` |
+| `selectors.live()` | every live ad, no filters |
+| `selectors.tab(view = state.view)` | all filters except `day`: for tab counts and the chart per day |
+| `selectors.filtered()` | all filters, sorted |
+| `selectors.inTab(list, view)`, `selectors.byId(id)`, `isLive(l)` | `byId` gives `null` when unknown |
+| `load()`, `scrape()` | the shell calls these |
+| `TABS`, `SORTS`, `RIDES` | `[[value, label], ...]` |
+
+Results are cached and shared: copy (`[...list]`) before you sort. The minimum profit does not apply to the tab `bids`.
+
+### format.js
+
+`esc(s)`, `httpsUrl(u)` (`''` unless https; still needs `esc`), `eur(n)`, `eurSigned(n)` (+€ 80), `num(n)`, `pct(0.35)`, all "onbekend" for null;
+`plural(n, 'advertentie', 'advertenties')`, `ago(iso)`, `dayLabel(day)`, `isoDay(date)`, `today()`, `PART[part]`, `modelName(l)`, `storage(l)` (`''` when unknown),
+`askingPrice(l)` ("€ 120", "Bieden vanaf € 50", "Bieden", "Gratis", "Prijs onbekend"), `margin(l)` (fraction or `null`), `bestRide(l)` (`{ home, km, min }` or `null`).
+
+### ui.js
+
+| Export | |
+|---|---|
+| `icon(name, cls)` | HTML string. `cls`: `i--sm` = 16px. Names: tag map chart sun moon monitor refresh search filter sort close check chevron-down chevron-right arrow-right external plus minus reset expand collapse list layers table alert info car pin phone clock calendar wrench trend euro lock |
+| `node(html)` | first element of an HTML string |
+| `segmented({ label, options: [{ value, label, icon?, count? }], value, onChange, iconsOnly })` | `{ el, set(value), count(value, n) }` |
+| `slideTo(host, target)` | moves `host`'s child `<span class="slide">` under `target`; `host` needs `position: relative` |
+| `createSheet({ title, side, half, modal, onClose, onClosed })` | `{ el, body, foot, open(from), close(), isOpen, setTitle(text) }`, see below |
+| `toast(text, { action: { label, run }, sticky })`, `hideToast()`, `announce(text)` | `announce` is for screen readers, status changes only |
+| `skeleton(cls, n)`, `emptyState({ title, text, icon, button: { label, attr } })`, `errorState({ title, text })` | HTML strings, text is escaped |
+
+Sheet: create it once, change `body` and `foot`, open it often. `side: true` = 440px panel on the right from 1024px, bottom sheet below that. `half: true` = opens at half height,
+drags or taps up to full. `modal: false` = as a side panel no scrim and no focus trap, so the page beside it stays usable; below 1024px it is always modal.
+Esc, scrim, close button, swipe down on the head, focus return and scroll lock are built in. `onClose` runs once, when closing starts; `onClosed` when it is gone (use these, not the dialog's `close` event: a background tab delays it). Calling `open()` while it is open does nothing: just replace `body`.
+
+Attributes that work anywhere: `data-tip="text"` (tooltip on hover and focus; add `tabindex="0"` when the element is not focusable),
+`data-clear="all | tab | model | minProfit | maxMin | q | day"` (clears that filter), `data-retry` (loads again).
+
+### filters.js, anim.js, theme.js
+
+`noResults()` -> HTML for an empty result: says what is filtered out, with the clear button. `activeFilters()` -> `[{ key, label, off }]`. `openFilterSheet()`.
+
+`spring(el, { transform: ['translateY(8px)', 'none'] }, { clear })` -> promise; real CSS properties with from and to, not Motion's `x` / `y`. `clear: true` removes the inline styles at the end.
+`stagger(els, { step })` one-time entrance, for new elements only. `countUp(el, to, format)` skips an unchanged value. `stop(el)`, `viewTransition(fn)`, `reduced()`.
+All of them jump to the end state with reduced motion, in a hidden tab or without Motion. Never put `opacity: 0` in CSS and count on an animation.
+
+`theme()` -> `'light' | 'dark'`, `setTheme('system' | 'light' | 'dark')`; event `themechange` on `document` with `{ theme }`.
+
+### Classes and variables
+
+`.card`, `.btn` (`--primary`, `--ghost`, `--icon`), `.chip`, `.tag`, `.badge`, `.kbd`, `.field` > `.field-label` + `.field-box`, `.disclosure` (on `<details>`, chevron icon in `<summary>`),
+`.table-wrap` > `.table` (`.r` = right), `.sk`, `.empty`, `.glass`, `.num` (tabular figures), `.muted`, `.profit`, `.warn`, `.bad`, `.sr` (screen reader only).
+Tokens as in the table above, plus `--fs-12/13/14/16/20/28/hero`, `--s4/8/12/16/24/32/48/64`, `--r-control/inner/card/sheet/full`, `--fast/base/slow/ease`, `--shadow`, `--shadow-raised`,
+`--shadow-float`, `--scrim`, `--glass`, `--ctl` (control height, 44px on touch). Space the shell takes: `--rail` (left), `--top`, `--bottom`; `0px` where it is absent. Page gutter: `--gut`.
+z-index: shell 20-21, side panel 40; tooltip, toast and modal sheet are in the top layer.

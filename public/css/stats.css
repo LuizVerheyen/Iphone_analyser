@@ -1,0 +1,103 @@
+/* Analytics. Bars and labels are HTML, so text never stretches; only the price line is SVG. */
+.st, .st-cards, .st-tiles, .st-loading { display: grid; gap: var(--s16); }
+.st :is([data-mark], a, button, select) { scroll-margin-block: calc(var(--top) + 8px) calc(var(--bottom) + 40px); } /* focus never lands under a bar */
+.st-scope { font-size: var(--fs-14); }
+.st-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.st-cards { grid-template-columns: minmax(0, 1fr); }
+.st-tile { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s16); min-width: 0; }
+.st-tile-name { font-size: var(--fs-14); font-weight: 500; }
+.st-tile-value { font-size: var(--fs-28); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+.st-tile-base { font-size: var(--fs-13); overflow-wrap: anywhere; }
+.st-sk-tile { height: 116px; } .st-sk-card { height: 340px; }
+
+.st-card { display: flex; flex-direction: column; padding: var(--s16); min-width: 0; }
+.st-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); min-height: var(--ctl); }
+.st-head h2 { flex: 1 1 160px; }
+.st-toggle { padding: 0 var(--s12); }
+.st-toggle[aria-pressed="true"] { background: var(--sunken); }
+.st-model { width: 190px; }
+.st-note, .st-message { font-size: var(--fs-13); max-width: 90ch; }
+.st-note { margin: var(--s4) 0 var(--s16); }
+.st-message { color: var(--text-2); }
+.st-card--trend .st-message { margin-bottom: var(--s12); }
+.st-content { margin-top: auto; }
+.st-table { max-height: 320px; overflow: auto; }
+.st-table thead th { position: sticky; top: 0; background: var(--surface); }
+.st-table tbody th { color: var(--text); font-size: inherit; font-weight: 400; }
+
+/* Plot: value axis, marks, category axis */
+.st-plot { display: grid; grid-template: 200px 28px / var(--y, 32px) minmax(0, 1fr); padding-top: var(--s8); }
+.st-card--trend .st-plot { --y: 60px; grid-template-rows: 220px 28px; }
+.st-y, .st-x { position: relative; color: var(--text-2); font-size: var(--fs-12); line-height: 1; }
+.st-y span { position: absolute; right: var(--s8); transform: translateY(50%); white-space: nowrap; }
+.st-x { grid-column: 2; }
+.st-x span { position: absolute; top: 10px; transform: translateX(-50%); white-space: nowrap; }
+.st-area { position: relative; display: flex; }
+.st-grid i { position: absolute; inset-inline: 0; height: 1px; margin-bottom: -.5px; background: var(--line); }
+.st-grid i:first-child { background: var(--line-strong); }
+.st-axis0 { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--line-control); }
+
+/* The column is the hit area, the bar only the mark */
+.st-col { position: relative; flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: var(--s4); background: none; }
+.st-col .st-bar { position: absolute; bottom: 0; left: 50%; width: min(24px, calc(100% - 2px)); margin-left: calc(min(24px, 100% - 2px) / -2); transform-origin: bottom; border-radius: 4px 4px 0 0; }
+.st-bar { background: var(--text-2); }
+.st-card--dist .st-bar { display: flex; flex-direction: column-reverse; gap: 2px; overflow: hidden; background: none; }
+.st-card--dist .st-bar i { flex: 1 1 0; min-height: 1px; }
+.st-loss { background: var(--band-loss); } .st-zero { background: var(--band-zero); } .st-low { background: var(--band-low); } .st-good { background: var(--band-good); } .st-top { background: var(--band-top); }
+.st-col:hover, .st-week:hover { background: var(--line); }
+.st-col:focus-visible, .st-week:focus-visible { outline-offset: 0; z-index: 1; }
+.st-col[aria-disabled="true"] { cursor: default; }
+.has-sel .st-col[aria-pressed="false"] .st-bar { opacity: .45; }
+.st-col[aria-pressed="true"] .st-bar { background: var(--ink); }
+.st-scroll { overflow-x: auto; overflow-y: hidden; scroll-padding-left: 40px; }
+.st-scroll .st-plot { padding-right: var(--s24); } /* room for the last day label */
+.st-scroll .st-y { position: sticky; left: 0; z-index: 2; background: var(--surface); } /* the scale stays while the days scroll */
+@media (pointer: coarse), (max-width: 640px) { .st-scroll .st-plot { min-width: 960px; } } /* 30 days need columns a finger can hit */
+
+.st-legend { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s16); margin: var(--s8) 0 0; padding: 0; list-style: none; color: var(--text-2); font-size: var(--fs-13); }
+.st-legend li { display: flex; align-items: center; gap: 6px; }
+.st-legend i { width: 10px; height: 10px; border-radius: 3px; }
+
+/* Price line */
+.st-area svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.st-line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.st-week { position: absolute; top: 0; bottom: 0; border-radius: var(--s4); }
+.st-dot { position: absolute; left: 50%; width: 12px; height: 12px; transform: translate(-50%, 50%); border: 2px solid var(--surface); border-radius: 50%; background: var(--text); }
+
+/* Cities */
+.st-cities, .st-deals { margin: 0; padding: 0; list-style: none; }
+.st-cities { --name: clamp(96px, 34%, 180px); }
+.st-cities a { display: grid; grid-template-columns: var(--name) minmax(0, 1fr); align-items: center; min-height: 32px; border-radius: var(--s4); font-size: var(--fs-14); text-decoration: none; }
+.st-cities a:hover { background: var(--line); }
+.st-city { padding-right: var(--s12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-track { display: block; height: 14px; border-left: 1px solid var(--line-strong); }
+.st-track .st-bar { display: block; height: 100%; transform-origin: left; border-radius: 0 4px 4px 0; background: var(--profit); }
+.st-neutral .st-track .st-bar { background: var(--text-2); }
+.st-x--cities { height: 24px; margin-left: clamp(96px, 34%, 180px); }
+.st-x--cities span:last-child { transform: translateX(-100%); }
+@media (pointer: coarse), (max-width: 640px) { .st-cities a { min-height: 44px; } }
+
+/* Top deals */
+.st-deals li + li { border-top: 1px solid var(--line); }
+.st-deals button { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; align-items: center; gap: var(--s4) var(--s16); width: 100%; min-height: 60px; padding: var(--s8); border: 0; border-radius: var(--r-control); background: none; text-align: left; font-size: var(--fs-14); }
+.st-deals button:hover { background: var(--sunken); }
+.st-deal-name { display: grid; min-width: 0; }
+.st-deal-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-deal-name b { font-weight: 500; }
+.st-deal-name .muted { font-size: var(--fs-13); }
+.st-deal-profit { text-align: right; font-size: var(--fs-16); font-weight: 600; }
+@media (max-width: 640px) {
+  .st-deals button { grid-template-columns: minmax(0, 1fr) auto; }
+  .st-deal-name { grid-row: span 2; }
+  .st-deal-price { grid-area: 2 / 2; text-align: right; font-size: var(--fs-13); }
+  .st-deal-profit { grid-area: 1 / 2; }
+}
+
+@media (min-width: 900px) { .st-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1024px) {
+  .st-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-card--trend { grid-column: 1 / -1; }
+  .st-card { padding: 20px var(--s24) var(--s24); }
+  .st-card--top .st-content { margin-top: 0; }
+}
+@media (forced-colors: active) { .st-bar, .st-bar i, .st-dot, .st-legend i { forced-color-adjust: none; } }
