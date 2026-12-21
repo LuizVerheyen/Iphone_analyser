@@ -72,7 +72,7 @@ async function sendDaily(db, dry) {
 // already online, so switching this on does not flood the phone with old ads.
 async function sendAlerts(db) {
   if (!db.lastScrape) return;
-  const min = +(process.env.ALERT_MIN_PROFIT || 100);
+  const min = L.CONFIG.alertMinProfit;
   if (!db.alerted) {
     db.alerted = Object.fromEntries(L.pickAlerts(online(db), {}, min).map(l => [l.id, true]));
     return console.log(`alerts on: ${Object.keys(db.alerted).length} existing deals skipped`);

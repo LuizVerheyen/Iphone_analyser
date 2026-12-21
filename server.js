@@ -1,12 +1,13 @@
 // Scrapes 2dehands.be iPhone listings + mobilesentrix.eu part prices, stores them in SQL Server
 // (store.js, docker-compose.yml), and serves the dashboard on http://localhost:3000. Run: node server.js
 const http = require('http');
-const fs = require('fs');
-const path = require('path');
+const os = require('os');
 const L = require('./lib');
 const store = require('./store');
+const web = require('./web');
 
 const PORT = +(process.env.PORT || 3000);
+const HOST = process.env.HOST || '127.0.0.1'; // 0.0.0.0 = also reachable from phones on the home wifi
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' };
 const FULL_EVERY_MIN = 60;
 const QUICK_EVERY_MIN = +(process.env.ALERT_EVERY_MIN || 10);
@@ -87,19 +88,16 @@ if (require.main !== module) return; // daily.js reuses the scraper without star
 
 // No database yet (Docker still starting): exit, start-server.vbs tries again 10 s later.
 ready.catch(e => { console.error('database unavailable:', e.message); process.exit(1); });
-ready.then(() => http.createServer((req, res) => {
-  if (req.url === '/api/data') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ lastScrape: db.lastScrape, running, config: L.CONFIG, listings: L.evaluate(Object.values(db.listings), db.parts) }));
-  }
-  if (req.url === '/api/scrape' && req.method === 'POST') { scrape(); res.writeHead(202); return res.end(); }
-  if (req.url === '/app.ico') { res.writeHead(200, { 'Content-Type': 'image/x-icon' }); return res.end(fs.readFileSync(path.join(__dirname, 'app.ico'))); }
-  if (req.url === '/' || req.url === '/index.html') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
-  }
-  res.writeHead(404); res.end();
-}).listen(PORT, '127.0.0.1', () => console.log(`Dashboard: http://localhost:${PORT}`)));
+ready.then(() => http.createServer(web({
+  getData: () => ({ lastScrape: db.lastScrape, running, config: L.CONFIG, listings: L.evaluate(Object.values(db.listings), db.parts) }),
+  history: store.history,
+  startScrape: () => { if (running) return false; scrape(); },
+})).listen(PORT, HOST, () => {
+  console.log(`Dashboard: http://localhost:${PORT}`);
+  if (/^(127\.|localhost$|::1$)/.test(HOST)) return;
+  // Every network card, Docker and WSL included: only the user knows which one is the wifi.
+  for (const a of Object.values(os.networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal && ['0.0.0.0', '::', a.address].includes(HOST)) console.log(`Op je wifi: http://${a.address}:${PORT}`);
+}));
 
 // Keep Windows from idle-sleeping while the server runs (works on mains power). The helper
 // waits on stdin, so it exits, and releases the request, as soon as this process dies.

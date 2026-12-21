@@ -21,6 +21,7 @@ const CONFIG = {
   sellFactor: +env('SELL_FACTOR', 0.9), // asking prices on 2dehands are ~10% above what phones really sell for
   vat: 1.21,                            // mobilesentrix prices are ex. VAT
   lowBattery: +env('LOW_BATTERY', 85),  // battery health % below which we budget a new battery
+  alertMinProfit: +env('ALERT_MIN_PROFIT', 100), // € from which a new deal gets an instant message
 };
 
 const norm = s => (s || '').toLowerCase().replace(/pro-?max/g, 'pro max').replace(/\bi ?phon?e?\b/g, 'iphone').replace(/\s+/g, ' ');
