@@ -1,0 +1,41 @@
+/* Design tokens. The values and their reasons are in docs/DESIGN.md. */
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4; --surface: #ffffff; --raised: #ffffff; --sunken: #ecedea;
+  --line: rgb(20 24 22 / .09); --line-strong: rgb(20 24 22 / .18); --line-control: rgb(20 24 22 / .48);
+  --text: #141816; --text-2: #59605c; --ink: #141816; --ink-on: #ffffff;
+  --profit: #047857; --profit-soft: #e3f4ec; --warn: #8a5a00; --bad: #b42828;
+  --band-loss: #b8243a; --band-zero: #8b928e; --band-low: #cf8300; --band-good: #08835b; --band-top: #00b377;
+  --shadow: 0 1px 2px rgb(20 24 22 / .05);
+  --shadow-raised: 0 8px 24px -8px rgb(20 24 22 / .14);
+  --shadow-float: 0 12px 32px -8px rgb(20 24 22 / .22);
+  --scrim: rgb(20 24 22 / .36);
+  --glass: rgb(255 255 255 / .78);
+
+  --font: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-12: .75rem; --fs-13: .8125rem; --fs-14: .875rem; --fs-16: 1rem; --fs-20: 1.25rem; --fs-28: 1.75rem;
+  --fs-hero: clamp(2rem, 1.4rem + 2.2vw, 3rem);
+  --s4: 4px; --s8: 8px; --s12: 12px; --s16: 16px; --s24: 24px; --s32: 32px; --s48: 48px; --s64: 64px;
+  --r-control: 8px; --r-inner: 12px; --r-card: 16px; --r-sheet: 24px; --r-full: 999px;
+  --fast: 120ms; --base: 220ms; --slow: 360ms; --ease: cubic-bezier(.2, .8, .2, 1);
+
+  --ctl: 40px;                  /* height of a control; 44px on touch and small screens */
+  --gut: clamp(16px, 3vw, 32px);
+  --rail: 0px; --top: 0px; --bottom: 0px; /* space the shell takes, per breakpoint */
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1011; --surface: #16191a; --raised: #1e2224; --sunken: #0a0c0d;
+  --line: rgb(255 255 255 / .08); --line-strong: rgb(255 255 255 / .16); --line-control: rgb(255 255 255 / .36);
+  --text: #f1f3f2; --text-2: #a3aba7; --ink: #f1f3f2; --ink-on: #101312;
+  --profit: #34d399; --profit-soft: #10291f; --warn: #fbbf24; --bad: #fca5a5;
+  --band-loss: #e5484d; --band-zero: #a3aba7; --band-low: #eda51c; --band-good: #10b981; --band-top: #3df5b0;
+  --shadow: 0 0 #0000; --shadow-raised: 0 0 #0000; /* not "none": that breaks a list of shadows */
+  --shadow-float: 0 12px 32px -8px rgb(0 0 0 / .6);
+  --scrim: rgb(0 0 0 / .56);
+  --glass: rgb(22 25 26 / .78);
+}
+@media (pointer: coarse), (width < 641px) { :root { --ctl: 44px; } }
+@media (width >= 1024px) { :root { --rail: 72px; } }
+@media (width < 1024px) { :root { --top: calc(56px + env(safe-area-inset-top, 0px)); } }
+@media (width < 641px) { :root { --bottom: calc(60px + env(safe-area-inset-bottom, 0px)); } }

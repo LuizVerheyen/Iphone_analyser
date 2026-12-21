@@ -1,0 +1,33 @@
+// Text and number formatting. No DOM and no state, so everything here can be tested in Node.
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Scraped links and images: https or nothing. The result still needs esc() inside an attribute.
+export const httpsUrl = u => /^https:\/\//i.test(u ?? '') ? String(u) : '';
+
+const money = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const whole = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 0 });
+export const eur = n => n == null ? 'onbekend' : money.format(n);
+export const eurSigned = n => n == null ? 'onbekend' : (n > 0 ? '+' : '') + money.format(n);
+export const num = n => n == null ? 'onbekend' : whole.format(n);
+export const pct = x => x == null ? 'onbekend' : `${whole.format(x * 100)}%`;
+export const plural = (n, one, many) => `${whole.format(n)} ${n === 1 ? one : many}`;
+
+export const isoDay = d => d.toLocaleDateString('sv');
+export const today = () => isoDay(new Date());
+export function ago(iso) {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60e3);
+  return m < 1 ? 'zonet' : m < 60 ? `${m} min geleden` : m < 1440 ? `${Math.round(m / 60)} u geleden` : `${Math.round(m / 1440)} d geleden`;
+}
+export function dayLabel(day) {
+  const diff = Math.round((Date.parse(today()) - Date.parse(day)) / 864e5);
+  return diff === 0 ? 'vandaag' : diff === 1 ? 'gisteren' : new Date(day).toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' });
+}
+
+export const PART = { screen: 'Scherm', battery: 'Batterij', backglass: 'Achterglas', port: 'Laadpoort', camera: 'Camera' };
+export const modelName = l => l.model ? l.modelLabel : 'Model onbekend';
+export const storage = l => !l.storage ? '' : l.storage >= 1024 ? '1 TB' : `${l.storage} GB`;
+export const askingPrice = l => l.price > 0 ? (l.priceType === 'MIN_BID' ? 'Bieden vanaf ' : '') + eur(l.price)
+  : { FAST_BID: 'Bieden', FREE: 'Gratis' }[l.priceType] ?? 'Prijs onbekend';
+// Profit / money put in. null when the profit is unknown.
+export const margin = l => l.profit == null ? null : l.profit / (l.price + l.repairCost);
+// Shortest known ride from any home: { home, km, min }, or null.
+export const bestRide = l => Object.entries(l.rides).reduce((best, [home, r]) => r && !(best?.min <= r.min) ? { home, ...r } : best, null);

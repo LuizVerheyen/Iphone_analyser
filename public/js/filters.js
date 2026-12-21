@@ -1,0 +1,132 @@
+// Shared filter bar, chips and the mobile filter sheet. Nodes are made once and only patched after that,
+// so an update never closes an open select or throws away what is being typed.
+import { state, data, setFilter, clearFilters, selectors, TABS, SORTS, RIDES } from './state.js';
+import { esc, eur, dayLabel, plural } from './format.js';
+import { node, icon, segmented, createSheet, emptyState } from './ui.js';
+import { themeControl } from './theme.js';
+
+const optionsHtml = list => list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+const select = (key, label, name, list) => node(`<label class="field field--${key}"><span class="field-label">${label}</span><span class="field-box">${icon(name, 'i--sm')}<select data-filter="${key}">${optionsHtml(list)}</select>${icon('chevron-down', 'i--sm field-caret')}</span></label>`);
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+
+let tabs, controls, fields, search, sort, button, foot, sheet, typing = null;
+
+export function mountFilters(root) {
+  tabs = segmented({ label: 'Toon', value: state.view, options: TABS.map(([value, label]) => ({ value, label, count: '' })), onChange: view => setFilter({ view }) });
+  fields = node('<div class="filter-fields"></div>');
+  fields.append(select('model', 'Model', 'phone', [['', 'Alle modellen']]), select('minProfit', 'Minimumwinst', 'euro', [['', 'Elke winst']]),
+    select('maxMin', 'Maximale rijtijd', 'car', RIDES), select('from', 'Vanaf', 'pin', [['any', 'vanaf elk adres']]));
+  search = node(`<label class="field field--search"><span class="field-label">Zoeken in titel</span><span class="field-box">${icon('search', 'i--sm')}<input type="search" data-filter="q" placeholder="Zoek in titel" autocomplete="off" enterkeyhint="search" aria-keyshortcuts="/"><kbd class="kbd" aria-hidden="true">/</kbd></span></label>`);
+  sort = select('sort', 'Sorteren', 'sort', SORTS);
+  button = node(`<button type="button" class="btn" id="openFilters" aria-haspopup="dialog">${icon('filter', 'i--sm')}Filters<span class="badge" hidden></span></button>`);
+  controls = Object.fromEntries([...fields.querySelectorAll('select'), search.querySelector('input'), sort.querySelector('select')].map(c => [c.dataset.filter, c]));
+
+  const bar = node('<div class="filter-bar"><div class="filter-tabs"></div></div>');
+  bar.firstElementChild.append(tabs.el);
+  bar.append(fields, search, sort, button);
+  foot = node('<div class="filter-foot"><span class="muted num" id="resultCount" aria-live="polite"></span><span class="muted" id="filterNote" hidden>Minimumwinst geldt niet bij Biedkansen: de eindprijs is nog niet bekend.</span><span class="filter-chips"></span></div>');
+  root.append(bar, foot);
+
+  for (const [key, c] of Object.entries(controls)) if (key !== 'q') c.addEventListener('change', () => setFilter({ [key]: c.value }));
+  controls.q.addEventListener('input', () => {
+    clearTimeout(typing);
+    typing = setTimeout(() => { typing = null; setFilter({ q: controls.q.value }); }, 200);
+  });
+  button.onclick = openFilterSheet;
+  matchMedia('(min-width: 641px)').addEventListener('change', () => sheet?.close());
+  updateFilters();
+}
+
+// The same controls move into the sheet and back, so there is only one set to keep in sync.
+export function openFilterSheet() {
+  if (!sheet) {
+    sheet = createSheet({ title: 'Filters', onClosed: () => { search.before(fields); search.after(sort); } });
+    const looks = node('<div class="sheet-section"><span class="field-label">Thema</span></div>');
+    looks.append(themeControl());
+    const show = node('<button type="button" class="btn btn--primary" style="flex:1"></button>');
+    show.onclick = sheet.close;
+    sheet.body.append(looks);
+    sheet.foot.append(node('<button type="button" class="btn" data-clear="all">Wissen</button>'), show);
+  }
+  if (!sheet.isOpen) sheet.body.prepend(fields, sort);
+  updateFilters();
+  sheet.open(button);
+}
+
+export function updateFilters() {
+  if (data) {
+    const models = [...new Map(data.listings.filter(l => l.model).map(l => [l.model, l.modelLabel]))]
+      .sort(([a], [b]) => parseFloat(b) - parseFloat(a) || a.localeCompare(b));
+    fill(controls.model, [['', 'Alle modellen'], ...models]);
+    // The two limits from the settings, then round steps; a saved value outside the list stays selectable.
+    const steps = new Set([data.config.minProfit, data.config.alertMinProfit, 150, 200, 300, +state.minProfit]);
+    fill(controls.minProfit, [['', 'Elke winst'], ...[...steps].filter(n => n > 0).sort((a, b) => a - b).map(n => [String(n), `≥ ${eur(n)}`])]);
+    const homes = data.config.homes;
+    fill(controls.from, [['any', `vanaf ${homes.join(' of ')}`], ...homes.map(h => [h, `vanaf ${h}`])]);
+  }
+  for (const [key, c] of Object.entries(controls)) {
+    if (key === 'q' && (typing || c === document.activeElement)) continue;
+    if (c.value !== state[key]) c.value = state[key];
+  }
+  controls.from.closest('.field').hidden = !state.maxMin;
+  for (const [v] of TABS) tabs.count(v, data ? selectors.tab(v).length : '');
+  tabs.set(state.view); // after the counts: it measures
+
+  const active = activeFilters();
+  const inSheet = active.filter(f => ['model', 'minProfit', 'maxMin'].includes(f.key)).length;
+  const badge = button.querySelector('.badge');
+  badge.hidden = !inSheet;
+  setText(badge, String(inSheet));
+  const total = data ? plural(selectors.filtered().length, 'advertentie', 'advertenties') : '';
+  setText(foot.querySelector('#resultCount'), total);
+  foot.querySelector('#filterNote').hidden = !(state.minProfit && state.view === 'bids');
+  if (sheet) setText(sheet.foot.lastElementChild, `Toon ${total}`);
+  updateChips(active);
+}
+const filled = new WeakMap(); // select -> the options it has now
+function fill(control, list) {
+  const html = optionsHtml(list);
+  if (filled.get(control) === html) return;
+  filled.set(control, html);
+  control.innerHTML = html;
+}
+
+// [{ key, label, off }] of every filter that hides ads. off = set, but not applied on this tab.
+export function activeFilters() {
+  const list = [];
+  if (state.day) list.push({ key: 'day', label: `Dag: ${dayLabel(state.day)}` });
+  if (state.model) list.push({ key: 'model', label: data?.listings.find(l => l.model === state.model)?.modelLabel ?? state.model });
+  if (state.minProfit) list.push({ key: 'minProfit', label: `Winst ≥ ${eur(+state.minProfit)}`, off: state.view === 'bids' });
+  if (state.maxMin) list.push({ key: 'maxMin', label: `≤ ${state.maxMin} min${state.from === 'any' ? '' : ` vanaf ${state.from}`}` });
+  if (state.q.trim()) list.push({ key: 'q', label: `“${state.q.trim()}”` });
+  return list;
+}
+let chipsHtml = '';
+function updateChips(active) {
+  const html = active.map(f => `<span class="chip ${f.off ? 'chip--off' : ''}"><span>${esc(f.label)}</span><button type="button" data-clear="${f.key}" aria-label="Filter ${esc(f.label)} wissen">${icon('close', 'i--sm')}</button></span>`).join('')
+    + (active.length > 1 ? '<button type="button" class="btn btn--ghost" data-clear="all">Alles wissen</button>' : '');
+  if (html === chipsHtml) return;
+  chipsHtml = html;
+  const box = foot.querySelector('.filter-chips');
+  const hadFocus = box.contains(document.activeElement);
+  box.innerHTML = html;
+  if (hadFocus) (box.querySelector('button') ?? tabs.el.querySelector('input:checked')).focus({ preventScroll: true });
+}
+
+// "No results" for any view: says what is filtered out, with one button to clear it.
+export function noResults() {
+  const active = activeFilters().filter(f => !f.off);
+  const tab = TABS.find(([v]) => v === state.view)[1];
+  const title = 'Geen advertenties gevonden';
+  if (active.length) return emptyState({ title, text: `Filters in ${tab}: ${active.map(f => f.label).join(', ')}.`, button: { label: 'Filters wissen', attr: 'data-clear="all"' } });
+  return emptyState({ title, text: `Er staat nu niets in ${tab}.`, button: state.view === 'all' ? null : { label: 'Toon alle advertenties', attr: 'data-clear="tab"' } });
+}
+
+document.addEventListener('click', e => {
+  const key = e.target.closest?.('[data-clear]')?.dataset.clear;
+  if (!key) return;
+  if (key === 'q' || key === 'all') { clearTimeout(typing); typing = null; controls.q.value = ''; }
+  if (key === 'all') clearFilters();
+  else if (key === 'tab') setFilter({ view: 'all' });
+  else setFilter({ [key]: key === 'day' ? null : '' });
+});
