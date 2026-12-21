@@ -4,7 +4,9 @@ Lokale Windows-app die iPhone-advertenties op [2dehands.be](https://www.2dehands
 
 ![Demo van iPhone Deals: dashboard, beste deal, zoeken, reparatiekost en Telegram-melding](docs/demo.gif)
 
-<sub>Demo met verzonnen advertenties; geen echte verkopers of adressen.</sub>
+<sub>Demo met verzonnen advertenties; geen echte verkopers of adressen. Toont nog het vorige dashboard.</sub>
+
+Het dashboard heet in de app **PhoneDeals**; de repository, de map, de Windows-taak en de database houden hun oude naam. Het heeft drie weergaven (Deals, Kaart en Analyse) en een licht, donker of systeemthema. Je browser onthoudt het thema en de filters, behalve het filter op dag.
 
 ## Functies
 
@@ -12,7 +14,9 @@ Lokale Windows-app die iPhone-advertenties op [2dehands.be](https://www.2dehands
 - Herkent defecten (scherm, batterij, achterglas, laadpoort, camera) in Nederlandse, Franse en Engelse advertenties.
 - Reparatiekost per onderdeel, verkoopprijs, winst en een "koop max"-prijs per advertentie.
 - Rijtijd en afstand vanaf je eigen adressen.
-- Grafiek met het aantal nieuwe advertenties per dag.
+- Kaart met de winst per advertentie en een analyse met onder meer het aantal nieuwe advertenties per dag.
+- Prijsgeschiedenis per advertentie (zie Waar de data staat).
+- Knop om meteen te vernieuwen, met minstens 2 minuten tussen twee keer.
 - Waarschuwingen voor iCloud-lock, Face ID-problemen en verdacht goedkope toestellen.
 - Directe Telegram-melding bij een nieuwe goede deal, plus elke ochtend de top-deals.
 - Houdt de pc wakker zolang de server draait (op netstroom).
@@ -21,9 +25,10 @@ Lokale Windows-app die iPhone-advertenties op [2dehands.be](https://www.2dehands
 ## Vereisten
 
 - Windows 10 of 11
-- [Node.js](https://nodejs.org) **22 of nieuwer** (één dependency: `mssql`, installeert `install.ps1` zelf)
+- [Node.js](https://nodejs.org) **22 of nieuwer** (de packages `mssql`, `maplibre-gl` en `motion` installeert `install.ps1` zelf)
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) voor de database (SQL Server in een container). Laat het meestarten met Windows.
 - Microsoft Edge (voor het app-venster; standaard aanwezig op Windows)
+- Internet: ook de kaarttegels komen van OpenFreeMap en het lettertype van Google Fonts, allebei zonder sleutel
 - Een Telegram-account (optioneel, voor het dagelijkse bericht)
 
 ## Snel starten
@@ -44,9 +49,11 @@ Liever zonder installatie proberen? `npm install`, `docker compose up -d`, `npm 
 
 **Al een oudere versie met `data.json`?** Na `git pull`: draai `install.ps1` opnieuw. Bij de eerste start met een lege database wordt `data.json` automatisch geïmporteerd.
 
+**Updaten?** Draai na `git pull` eerst `install.ps1 -Uninstall` en daarna `install.ps1`. Dat voert `npm ci` uit en herstart de server. Start je zelf met `npm start`, draai dan eerst `npm ci`: de kaart (MapLibre GL) en de animaties (Motion) worden uit `node_modules` geladen.
+
 ## Configuratie (`.env`)
 
-Alle geheimen en persoonlijke instellingen staan in `.env`. Dat bestand staat in `.gitignore` en wordt nooit gecommit; `.env.example` toont alle sleutels.
+Alle geheimen en persoonlijke instellingen staan in `.env`. Dat bestand staat in `.gitignore` en wordt nooit gecommit; `.env.example` is het sjabloon.
 
 | Sleutel | Standaard | Betekenis |
 |---|---|---|
@@ -62,6 +69,7 @@ Alle geheimen en persoonlijke instellingen staan in `.env`. Dat bestand staat in
 | `ALERT_EVERY_MIN` | `10` | Om de hoeveel minuten we naar nieuwe advertenties kijken. |
 | `KEEP_AWAKE` | `1` | Pc niet laten slapen zolang de server draait; `0` zet dit uit. |
 | `PORT` | `3000` | Poort van het dashboard. |
+| `HOST` | `127.0.0.1` | Enkel deze pc. `0.0.0.0` = ook andere toestellen op je thuisnetwerk (zie hieronder). |
 | `MSSQL_SA_PASSWORD` | – | Wachtwoord van de database. `install.ps1` maakt het aan. |
 | `DB_PORT` | `14333` | Poort van de database-container (1433 blijft vrij voor een SQL Server op Windows). |
 | `DB_NAME` | `iphone_deals` | Naam van de database. |
@@ -75,9 +83,30 @@ Na een wijziging in `.env`: herstart de server (zie Problemen oplossen) of log o
 3. Open **je eigen bot** (niet BotFather) en druk op **Start**.
 4. Test: `npm run daily` stuurt meteen een bericht. `npm run daily:dry` toont het enkel in de terminal.
 
+### Openen op je gsm of een ander toestel (optioneel)
+
+**Er is geen login.** Iedereen op je netwerk kan het dashboard dan openen, en uit de getoonde afstanden valt ruwweg af te leiden waar je adressen liggen. Doe dit enkel op je eigen thuisnetwerk en stuur de poort **nooit** door op je router (port forwarding).
+
+1. Zet `HOST=0.0.0.0` in `.env` en herstart de server (zie Problemen oplossen).
+2. Open de poort in de firewall, in PowerShell **als administrator** (andere `PORT`? pas `3000` aan):
+
+   ```powershell
+   New-NetFirewallRule -DisplayName 'PhoneDeals thuisnetwerk' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3000 -Profile Private -RemoteAddress LocalSubnet
+   ```
+
+   De regel werkt enkel als je netwerk in Windows op **Privé** staat.
+3. Zoek het adres van je pc: `ipconfig`, bij **IPv4-adres** van je wifi- of ethernetadapter. De server zet de mogelijke adressen ook in `server.log` (`Op je wifi: …`).
+4. Open op het andere toestel `http://<IPv4-adres>:3000`, bijvoorbeeld `http://192.168.1.20:3000`.
+
+Terugdraaien: haal `HOST` uit `.env`, herstart de server en verwijder de regel, ook als administrator:
+
+```powershell
+Remove-NetFirewallRule -DisplayName 'PhoneDeals thuisnetwerk'
+```
+
 ### Advertenties openen in je 2dehands-account
 
-Log één keer in op 2dehands.be in **Microsoft Edge** en vink "aangemeld blijven" aan. De knop *Bekijk advertentie* opent in datzelfde Edge-profiel, dus je ziet elke advertentie meteen ingelogd en kan de verkoper direct een bericht sturen of bieden.
+Log één keer in op 2dehands.be in **Microsoft Edge** en vink "aangemeld blijven" aan. De knop *Open advertentie* opent in datzelfde Edge-profiel, dus je ziet elke advertentie meteen ingelogd en kan de verkoper direct een bericht sturen of bieden.
 
 De app bewaart bewust **geen** 2dehands-wachtwoord: een automatische login loopt tegen de beveiliging van 2dehands (captcha) aan en een wachtwoord in een tekstbestand is een onnodig risico.
 
@@ -99,7 +128,7 @@ Werkende toestellen aan minder dan de helft van de marktprijs krijgen "verdacht 
 | Commando | Wat het doet |
 |---|---|
 | `npm start` | Start de server in de voorgrond (dashboard op `localhost:PORT`). |
-| `npm test` | Draait de tests van de rekenlogica. |
+| `npm test` | Draait alle tests (`node --test`): rekenlogica, webserver en opslag. De opslagtest gebruikt een aparte database `iphone_deals_test` en wordt overgeslagen zonder database. |
 | `npm run daily` | Scrapet en stuurt nu het Telegram-bericht. |
 | `npm run daily:dry` | Scrapet en toont het bericht zonder te versturen. |
 | `install.ps1` | Achtergrondserver bij login + bureaublad-icoon. |
@@ -110,14 +139,17 @@ Werkende toestellen aan minder dan de helft van de marktprijs krijgen "verdacht 
 ## Projectstructuur
 
 ```
-server.js          HTTP-server, scraper (2dehands + mobilesentrix) en planning
+server.js          Start de server, scraper (2dehands + mobilesentrix) en planning
+web.js             HTTP-kant: API, bestanden uit public/ en toegangscontroles
 store.js           Opslag in SQL Server (laden bij de start, wijzigingen terugschrijven)
 docker-compose.yml SQL Server-container met een volume voor de data
 lib.js             Pure rekenlogica: model, defecten, onderdelen, waarde, rijtijd + .env-config
 lib.test.js        Tests van de rekenlogica (node:test)
 store.test.js      Test van opslaan en terugladen (overgeslagen zonder database)
+web.test.js        Tests van web.js
 daily.js           Dagelijks Telegram-bericht
-index.html         Dashboard (vanilla HTML/CSS/JS, geen build-stap)
+public/            Dashboard: index.html, css/ en js/ (vanilla, geen build-stap)
+docs/DESIGN.md     Ontwerp en naslag van de frontend-modules
 start-server.vbs   Start de server onzichtbaar en herstart hem bij een crash
 install.ps1        Windows-installatie (taakplanner + snelkoppeling)
 app.ico            App-icoon
@@ -143,9 +175,12 @@ Daarna vind je onder **Databases → iphone_deals → Tables**:
 | Tabel | Inhoud |
 |---|---|
 | `listings` | Elke advertentie die ooit gezien is: titel, beschrijving, prijs, stad, coördinaten, link, foto, `posted`, `first_seen`, `last_seen` |
+| `price_history` | Vraagprijs en prijstype per advertentie, met tijdstip |
 | `parts` | Onderdelenprijzen per model (incl. btw) en wanneer ze opgehaald zijn |
 | `alerted` | Advertenties waarvoor al een directe melding verstuurd is |
 | `state` | `lastScrape` (laatste volledige scrape) en `lastSent` (dag van het ochtendbericht) |
+
+**Prijsgeschiedenis:** er komt een rij bij als een advertentie voor het eerst wordt opgeslagen, en daarna enkel als een scrape een andere prijs of een ander prijstype ziet. De geschiedenis begint bij de update naar deze versie: advertenties van daarvoor starten met hun laatst bekende prijs, oudere wijzigingen zijn niet bewaard.
 
 Winst, reparatiekost en rijtijd worden niet opgeslagen: die berekent `lib.js` telkens opnieuw. Bij de allereerste start met een lege database wordt een bestaand `data.json` (de vroegere opslag) automatisch geïmporteerd. Het bestand blijft daarna staan als back-up.
 
