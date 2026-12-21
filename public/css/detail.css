@@ -1,0 +1,44 @@
+.detail .sheet-body { display: grid; align-content: start; gap: var(--s24); overflow-wrap: anywhere; }
+.detail section:empty { display: none; }
+.detail section > h3 { margin-bottom: var(--s8); }
+.detail-note { display: flex; gap: var(--s8); padding: var(--s8) var(--s12); border-radius: var(--r-control); background: var(--sunken); font-size: var(--fs-14); }
+.detail-note .i { margin-top: 3px; }
+.detail-note + .btn { margin-top: var(--s8); }
+.detail-hint { margin-top: var(--s8); color: var(--text-2); font-size: var(--fs-13); }
+.detail-sk { height: 64px; }
+.detail-history > p { font-size: var(--fs-14); }
+
+/* Photo and text: side by side in the bottom sheet, below each other in the side panel */
+.detail-ad { display: grid; grid-template-columns: 112px 1fr; gap: var(--s12) var(--s16); }
+.detail-photo { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--r-inner); background: var(--sunken); overflow: hidden; }
+.detail-photo .i { width: 32px; height: 32px; color: var(--text-2); }
+.detail-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.detail-text p { margin-top: var(--s4); font-size: var(--fs-13); }
+.detail-desc { grid-column: 1 / -1; color: var(--text-2); font-size: var(--fs-14); white-space: pre-line; }
+@media (min-width: 1024px) { .detail-ad { grid-template-columns: 1fr; } }
+
+/* Label on the left, value on the right: the sum, rides, history, seen */
+.detail-rows { margin: 0; padding: 0; list-style: none; font-size: var(--fs-14); }
+.detail-rows > * { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s16); padding: var(--s8) 0; }
+.detail-rows > * + * { border-top: 1px solid var(--line); }
+.detail-rows dd { margin: 0; font-weight: 500; text-align: right; white-space: nowrap; }
+.detail-rows small { display: block; color: var(--text-2); font-size: var(--fs-13); font-weight: 400; }
+.detail-rows small span { display: block; }
+.detail-rows .is-total { border-top: 1px solid var(--text); font-size: var(--fs-16); font-weight: 600; }
+.detail-rows .is-total + * { border-top-color: var(--line-strong); }
+.detail-rows .is-total dd { font-size: var(--fs-28); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+.detail-rows .is-text dd { color: var(--text-2); font-size: var(--fs-16); }
+
+.detail-risks ul { display: grid; gap: var(--s12); margin: 0; padding: 0; list-style: none; font-size: var(--fs-14); }
+.detail-risks li { display: flex; gap: var(--s12); }
+.detail-risks b { font-weight: 600; }
+.detail-risks p { color: var(--text-2); }
+
+.detail-chart { display: grid; grid-template-columns: auto 1fr; gap: var(--s4) var(--s8); margin: var(--s16) 0 var(--s12); color: var(--text-2); font-size: var(--fs-12); }
+.detail-y { display: flex; flex-direction: column; justify-content: space-between; margin-block: -9px; text-align: right; }
+.detail-chart svg { width: 100%; height: 96px; overflow: visible; }
+.detail-chart path { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.detail-x { grid-column: 2; display: flex; justify-content: space-between; }
+
+.detail .sheet-foot .btn { flex: 1; }
+body[data-route="kaart"] .detail-map { display: none; } /* already there */
