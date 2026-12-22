@@ -32,7 +32,7 @@ function telegram({ superuser, fetch = globalThis.fetch, pause = 200 }) {
     const res = await superuser(PATH + path, { method, json });
     if (res.ok && res.status === 204) return null;
     if (res.status === 404 && ['PATCH', 'DELETE'].includes(method)) { await res.body?.cancel(); return null; }
-    const body = await res.text();
+    const body = await res.text().catch(() => ''); // cut off halfway
     if (!res.ok) throw fail(503, 'unavailable', `PocketBase: ${method} telegram gaf ${res.status}`);
     try { return JSON.parse(body); } catch { throw fail(503, 'unavailable', `PocketBase: geen JSON (${res.status})`); }
   }

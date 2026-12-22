@@ -136,10 +136,33 @@ test('an error answers 500 and the server keeps running', async t => {
   t.mock.method(console, 'error', () => {});
   const get = await start(t, { getData: () => { throw new Error('boom'); } });
   assert.strictEqual((await get('/app/data')).status, 500);
-  const readFile = t.mock.method(require('fs/promises'), 'readFile', async () => { throw Object.assign(new Error('locked'), { code: 'EACCES' }); });
+  const open = t.mock.method(require('fs/promises'), 'open', async () => { throw Object.assign(new Error('locked'), { code: 'EACCES' }); });
   assert.strictEqual((await get('/')).status, 500);
-  readFile.mock.restore();
+  open.mock.restore();
   assert.strictEqual((await get('/')).status, 200);
+});
+
+test('static files: a visitor who leaves or never reads holds no whole file, and a name that is too long is 404', async t => {
+  const errors = t.mock.method(console, 'error', () => {}), big = 'node_modules/maplibre-gl/dist/big.mjs';
+  put(big, 'x'.repeat(20e6));
+  const answers = [], serve = web({ root, getData: () => DATA, history: () => [], startScrape: () => {} });
+  const server = http.createServer((req, res) => { answers.push(res); serve(req, res); });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const { port } = server.address(), url = `http://localhost:${port}/vendor/maplibre/big.mjs`;
+  const res = await new Promise((resolve, reject) => http.get(url, resolve).on('error', reject)); // headers only, the body stays unread
+  assert.strictEqual(res.headers['content-length'], '20000000');
+  await new Promise(r => setTimeout(r, 200));
+  assert.ok(answers[0].writableLength < 1e6, 'waiting in memory: ' + answers[0].writableLength);
+  const closed = new Promise(r => answers[0].once('close', r));
+  res.destroy();
+  await closed;
+  assert.strictEqual((await (await fetch(url)).text()).length, 20e6);
+  assert.strictEqual(errors.mock.callCount(), 0);
+
+  const get = await start(t), stat = t.mock.method(require('fs/promises'), 'stat', async () => { throw Object.assign(new Error('too long'), { code: 'ENAMETOOLONG' }); }); // what Linux does
+  assert.strictEqual((await get('/' + 'a'.repeat(300))).status, 404);
+  stat.mock.restore();
 });
 
 test('Host header: only this PC and private addresses', async t => {

@@ -71,7 +71,7 @@ async function start(t, { publicUrl, ...deps } = {}) {
 
   // body: an object is sent as JSON, a Buffer as it is; `open` leaves the request unfinished.
   const ask = (method, path, { body, as, open, headers } = {}) => new Promise((resolve, reject) => {
-    const h = { Host: new URL(publicUrl).host, ...method !== 'GET' && { Origin: publicUrl, 'Content-Type': 'application/json' }, ...as && { Cookie: `other=1; pd_session=${as}.x.y` }, ...headers };
+    const h = { Host: new URL(publicUrl).host, ...method !== 'GET' && { Origin: publicUrl, 'Content-Type': 'application/json' }, ...as && { Cookie: `other=1; ${publicUrl.startsWith('https:') ? '__Host-' : ''}pd_session=${as}.x.y` }, ...headers };
     for (const k in h) if (h[k] === undefined) delete h[k];
     const req = http.request({ port, host: '127.0.0.1', method, path, agent: false, setHost: false, headers: h }, res => {
       const chunks = [];
@@ -108,14 +108,23 @@ test('signup, login, logout: the cookie', async t => {
   const signup = await ask('POST', '/app/signup', { body: { email: 'an@example.com', password: 'x', invite: 'code' } });
   assert.strictEqual(signup.status, 201);
   assert.strictEqual(signup.json.user.email, 'an@example.com');
-  assert.deepStrictEqual(signup.headers['set-cookie'], ['pd_session=an.x.y; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000; Secure']);
+  assert.deepStrictEqual(signup.headers['set-cookie'], ['__Host-pd_session=an.x.y; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000; Secure']);
   assert.deepStrictEqual(await code(ask('POST', '/app/signup', { body: { invite: 'no' } })), [400, 'invite']);
   const login = await ask('POST', '/app/login', { body: { email: 'bob@example.com', password: 'goed' } });
   assert.deepStrictEqual([login.status, login.json.user.email], [200, 'bob@example.com']);
   const wrong = await ask('POST', '/app/login', { body: { email: 'bob@example.com', password: 'fout' } });
   assert.deepStrictEqual([wrong.status, wrong.json, wrong.headers['set-cookie']], [401, { error: 'login' }, undefined]);
   const out = await ask('POST', '/app/logout');
-  assert.deepStrictEqual([out.status, out.headers['set-cookie']], [204, ['pd_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure']]);
+  assert.deepStrictEqual([out.status, out.headers['set-cookie']], [204, ['__Host-pd_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure']]);
+  t.mock.method(console, 'error', () => {});
+  const { ask: broken } = await start(t, { telegram: { status: async () => { throw fail(503, 'unavailable'); } } });
+  const failed = await broken('POST', '/app/login', { body: { email: 'an@example.com', password: 'goed' } });
+  assert.deepStrictEqual([failed.status, failed.headers['set-cookie']], [503, undefined]);
+  assert.strictEqual((await broken('POST', '/app/signup', { body: { invite: 'code' } })).status, 201, 'a new user has no bot to ask about');
+  // A cookie that another site on the parent domain planted: browsers let only this host itself set a __Host- cookie.
+  const me = Cookie => ask('GET', '/app/me', { headers: { Cookie } });
+  assert.strictEqual((await me('pd_session=bob.x.y; __Host-pd_session=an.x.y')).json.user.email, 'an@example.com');
+  assert.strictEqual((await me('pd_session=bob.x.y')).status, 401);
   const { ask: local } = await start(t);
   assert.doesNotMatch((await local('POST', '/app/login', { body: { email: 'an@example.com', password: 'goed' } })).headers['set-cookie'][0], /Secure/);
 });
@@ -160,10 +169,14 @@ test('throttle: 60 calls a minute for all visitors together, PocketBase asleep d
 });
 
 test('every request needs our Host, every change our Origin and JSON', async t => {
+  const log = t.mock.method(console, 'error', () => {});
   const { ask } = await start(t, { publicUrl: 'https://deals.example' });
   for (const Host of ['evil.example', 'deals.example:444', 'deals.example.evil.example', 'localhost', '127.0.0.1']) {
     for (const path of ['/', '/app/me']) assert.deepStrictEqual(await code(ask('GET', path, { headers: { Host, 'X-Forwarded-Host': 'deals.example' } })), [403, 'host'], Host + path);
   }
+  assert.match(log.mock.calls[0].arguments[0], /Host is "evil\.example", X-Forwarded-Host is "deals\.example", PUBLIC_URL says deals\.example/);
+  await ask('GET', '/', { headers: { Host: 'x'.repeat(5000) } });
+  assert.strictEqual(log.mock.callCount(), 5, 'each strange Host once, and at most five');
   assert.strictEqual((await ask('GET', '/', { headers: { Host: 'DEALS.example' } })).status, 200);
   for (const [method, path] of [['POST', '/app/login'], ['POST', '/app/logout'], ['PUT', '/app/settings'], ['POST', '/app/telegram'], ['POST', '/app/telegram/check'], ['DELETE', '/app/telegram']]) {
     for (const Origin of [undefined, 'null', 'http://deals.example', 'https://evil.example', 'https://deals.example.evil.example']) {
@@ -433,6 +446,16 @@ test('the stored ads survive a restart, one record, and a newer sync wins from a
   assert.strictEqual(snap.get().items[0].id, 'm8'); // shown, although it could not be stored
 });
 
+test('a web page instead of an answer of PocketBase is a failure: nothing counts as stored or as empty', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { ask, send, pb } = await start(t);
+  await send(pack(sync()));
+  const page = which => ({ superuser: (path, options) => path.includes(which) ? Promise.resolve(new Response('<html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })) : pb.superuser(path, options) });
+  await assert.rejects(snapshot(page('/records/')).receive(pack(sync())), { status: 503 });
+  for (const which of ['/records/', '/files/token', '/files/snapshots/']) await assert.rejects(snapshot(page(which)).load(), { status: 503 }, which);
+  assert.strictEqual((await ask('GET', '/')).status, 200);
+});
+
 test('while PocketBase sleeps: files and the login screen work, the rest is 503', async t => {
   const { ask, send } = await start(t, { ready: () => false });
   assert.strictEqual((await ask('GET', '/')).status, 200);
@@ -451,11 +474,11 @@ test('an unexpected error answers 500 without details', async t => {
 });
 
 test('config: names every wrong variable, never a value', () => {
-  const good = { PUBLIC_URL: 'https://deals.example', PORT: '3000', PB_SUPERUSER_EMAIL: 'a@example.com', PB_SUPERUSER_PASSWORD: 'x', INVITE_CODE: 'y', SYNC_KEY: KEY };
-  assert.deepStrictEqual(config(good), { publicUrl: 'https://deals.example', port: 3000, pbUrl: 'https://deals.example', email: 'a@example.com', password: 'x', invite: 'y', syncKey: KEY });
+  const good = { PUBLIC_URL: 'https://deals.example', PORT: '3000', PB_SUPERUSER_EMAIL: 'a@example.com', PB_SUPERUSER_PASSWORD: 'x', INVITE_CODE: 'twelve chars', SYNC_KEY: KEY };
+  assert.deepStrictEqual(config(good), { publicUrl: 'https://deals.example', port: 3000, pbUrl: 'https://deals.example', email: 'a@example.com', password: 'x', invite: 'twelve chars', syncKey: KEY });
   assert.strictEqual(config({ ...good, PB_URL: 'http://127.0.0.1:8090' }).pbUrl, 'http://127.0.0.1:8090');
   for (const [name, value] of [['PUBLIC_URL', 'https://deals.example/'], ['PUBLIC_URL', 'http://deals.example'], ['PUBLIC_URL', undefined], ['PORT', undefined], ['PORT', '70000'], ['PB_URL', 'http://pb.example'], ['PB_SUPERUSER_EMAIL', ''],
-    ['PB_SUPERUSER_PASSWORD', undefined], ['INVITE_CODE', ''], ['SYNC_KEY', 'shortsecret'], ['SYNC_KEY', undefined]]) {
+    ['PB_SUPERUSER_PASSWORD', undefined], ['INVITE_CODE', ''], ['INVITE_CODE', 'elevenchars'], ['INVITE_CODE', ' twelve chars'], ['SYNC_KEY', 'shortsecret'], ['SYNC_KEY', undefined]]) {
     assert.throws(() => config({ ...good, [name]: value }), e => e.message.includes(name) && !(value && e.message.includes(value)), `${name} ${value}`);
   }
   assert.throws(() => config({}), /PUBLIC_URL[\s\S]*PORT[\s\S]*SYNC_KEY/);

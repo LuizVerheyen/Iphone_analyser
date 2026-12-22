@@ -117,6 +117,9 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, read
     'Referrer-Policy': 'same-origin', // not no-referrer: that can turn the Origin header into "null"
     ...https && { 'Strict-Transport-Security': 'max-age=31536000' },
   };
+  // __Host-: another site on the same parent domain, as every site on the host's temporary domain is, cannot plant its own session.
+  const COOKIE = https ? '__Host-pd_session' : 'pd_session', session = new RegExp(`(?:^|;)\\s*${COOKIE}=([\\w.-]+)\\s*(?:;|$)`);
+  const strangeHosts = new Set();
   const key = sha(syncKey);
   const everyone = limiter(60, 60e3), failedLogins = limiter(10, 15 * 60e3), mails = limiter(3, 3600e3); // visitors
   const lookups = limiter(10, 3600e3), tokens = limiter(10, 3600e3); // members
@@ -125,7 +128,7 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, read
 
   const data = () => snapshot.get() ?? EMPTY;
   const awake = () => { if (!ready()) throw fail(503, 'unavailable'); };
-  const session = (res, token, age = SESSION) => res.setHeader('Set-Cookie', `pd_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${https ? '; Secure' : ''}`);
+  const setSession = (res, token, age = SESSION) => res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${https ? '; Secure' : ''}`);
 
   // What the browser may know of a user: picked by name, so coordinates, keys and tokens cannot slip through.
   async function me(user, connection) {
@@ -136,7 +139,7 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, read
   }
 
   async function visitor(req) {
-    const token = /(?:^|;)\s*pd_session=([\w.-]+)\s*(?:;|$)/.exec(req.headers.cookie)?.[1];
+    const token = session.exec(req.headers.cookie)?.[1];
     if (!token) return null; // also while PocketBase sleeps: the page can show the login form
     awake();
     return accounts.me(token);
@@ -206,19 +209,20 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, read
     'POST /app/signup': async (req, res) => {
       const { email, password, invite } = await form(req);
       const { token, user } = await accounts.signup({ email, password, invite });
-      session(res, token);
-      return web.json(req, res, await me(user), 201);
+      setSession(res, token);
+      return web.json(req, res, await me(user, { state: 'off' }), 201);
     },
     'POST /app/login': async (req, res) => {
       const { email, password } = await form(req);
       const undo = failedLogins(addressKey(email)); // counted before the answer, or guesses sent at the same time all get through
       const { token, user } = await accounts.login({ email, password }).catch(e => { if (e.status !== 401) undo(); throw e; });
       undo();
-      session(res, token);
-      return web.json(req, res, await me(user));
+      const answer = await me(user); // first: no session along with a 503
+      setSession(res, token);
+      return web.json(req, res, answer);
     },
     'POST /app/logout': async (req, res) => {
-      session(res, '', 0);
+      setSession(res, '', 0);
       res.writeHead(204).end();
     },
     'POST /app/forgot': async (req, res) => {
@@ -274,7 +278,14 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, read
     for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value);
     const get = req.method === 'GET' || req.method === 'HEAD';
     if (!get) res.setHeader('Connection', 'close'); // an answer before the body was read must not wait for the rest of it
-    if ((req.headers.host || '').toLowerCase() !== host) throw fail(403, 'host');
+    const given = (req.headers.host || '').toLowerCase();
+    if (given !== host) {
+      if (strangeHosts.size < 5 && !strangeHosts.has(given)) { // the owner has no other way to see what the proxy passes on
+        strangeHosts.add(given);
+        console.error(`refused (403): Host is ${JSON.stringify(given.slice(0, 100))}, X-Forwarded-Host is ${JSON.stringify(req.headers['x-forwarded-host']?.slice(0, 100))}, PUBLIC_URL says ${host}`);
+      }
+      throw fail(403, 'host');
+    }
     const at = web.address(req);
     if (!at) throw fail(400, 'address');
     const { url, p } = at;
@@ -305,7 +316,7 @@ function config(env) {
     pbUrl: check('PB_URL', !env.PB_URL || origin(env.PB_URL), ORIGIN) || publicUrl,
     email: check('PB_SUPERUSER_EMAIL', env.PB_SUPERUSER_EMAIL, 'ontbreekt'),
     password: check('PB_SUPERUSER_PASSWORD', env.PB_SUPERUSER_PASSWORD, 'ontbreekt'),
-    invite: check('INVITE_CODE', env.INVITE_CODE, 'ontbreekt'),
+    invite: check('INVITE_CODE', /^\S.{10,}\S$/.test(env.INVITE_CODE || ''), 'moet minstens 12 tekens hebben, zonder spatie aan het begin of einde'),
     syncKey: check('SYNC_KEY', /^[\x21-\x7e]{32,}$/.test(env.SYNC_KEY || ''), 'moet minstens 32 tekens hebben, zonder spaties of accenten'),
   };
   if (wrong.length) throw new Error('Instellingen kloppen niet:\n- ' + wrong.join('\n- '));

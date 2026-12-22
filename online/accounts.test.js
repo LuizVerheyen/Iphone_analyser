@@ -1,15 +1,14 @@
 // Our own logic with a fake PocketBase, then everything against the real one from pb/ (skipped when it is not there).
 const test = require('node:test');
 const assert = require('node:assert');
-const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
 const os = require('os');
 const path = require('path');
-const { spawn, spawnSync } = require('child_process');
 const { accounts } = require('./accounts');
 const { setup } = require('./setup');
 const { exportUsers, safeUrl } = require('./export-users');
+const { pocketbase, listen, sleep, skip } = require('./testing');
 
 const PASSWORD = 'lang genoeg 1', INVITE = 'kom-binnen';
 const code = (status, code) => e => e.status === status && e.code === code;
@@ -167,10 +166,6 @@ test('an export that cannot be written leaves nothing behind', async () => {
 
 // ---- the real PocketBase ----
 
-const EXE = path.join(__dirname, '../pb', process.platform === 'win32' ? 'pocketbase.exe' : 'pocketbase');
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const listen = server => new Promise(r => server.listen(0, '127.0.0.1', () => r(server.address().port)));
-
 // Just enough SMTP to receive a mail.
 function smtp(mails) {
   return net.createServer(socket => {
@@ -193,22 +188,10 @@ function smtp(mails) {
   });
 }
 
-test('against the real PocketBase', { skip: !fs.existsSync(EXE) && 'pb/pocketbase(.exe) ontbreekt', timeout: 120e3 }, async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'phonedeals-pb-')), dir = path.join(root, 'data'); // PocketBase also writes next to its data folder
-  const su = { identity: 'su@example.test', password: crypto.randomBytes(20).toString('hex') };
+test('against the real PocketBase', { skip, timeout: 120e3 }, async t => {
   const mails = [], mailServer = smtp(mails), mailPort = await listen(mailServer);
-  const probe = net.createServer(), port = await listen(probe);
-  await new Promise(r => probe.close(r));
-  const URL_ = `http://127.0.0.1:${port}`, PUBLIC = 'https://deals.example.test';
-  let child;
-  t.after(async () => {
-    mailServer.close();
-    if (child && child.exitCode === null) { const gone = new Promise(r => child.once('exit', r)); child.kill(); await gone; }
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  });
-  assert.strictEqual(spawnSync(EXE, ['superuser', 'upsert', su.identity, su.password, '--dir', dir]).status, 0);
-  child = spawn(EXE, ['serve', '--http', `127.0.0.1:${port}`, '--dir', dir], { stdio: 'ignore' });
-  for (let i = 0; ; i++) { try { await fetch(URL_ + '/api/health'); break; } catch (e) { if (i > 100) throw e; await sleep(100); } }
+  t.after(() => mailServer.close());
+  const { root, su, url: URL_ } = await pocketbase(t), PUBLIC = 'https://deals.example.test';
 
   // The attacker: straight to /api, as visitor or with an own token.
   const direct = async (method, p, body, token) => {

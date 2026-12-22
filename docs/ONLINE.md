@@ -29,13 +29,17 @@ The local app keeps working exactly as today, without login.
 | `online.js`, `online/snapshot.js`, `web.js`, `web.test.js`, `online.test.js`, `lib.js`, `lib.test.js`, `package.json` | 2 server |
 | `public/**`, `docs/DESIGN.md` | 3 screens |
 | `online/push.js`, `online/push.test.js`, `online/push-once.js`, `server.js`, `store.js` | 4 sync |
-| `README.md`, `.env.example` and fixes agreed with the orchestrator | 5 review |
+| `online/places.js`, `online/telegram.js` and their tests | 7 addresses and Telegram |
+| `online/export-users.js` | 1 accounts |
+| `message.js` (the Telegram message, shared with `daily.js`) | 2 server |
+| `online/integration.test.js`, `online/testing.js` (starts the real PocketBase for the tests), `README.md`, `.env.example` and fixes agreed with the orchestrator | 5 review |
 
 ## Settings (environment)
 
 Online: `PUBLIC_URL` (https origin of the site, no trailing slash), `PORT`, `PB_URL` (default `PUBLIC_URL`), `PB_SUPERUSER_EMAIL`,
-`PB_SUPERUSER_PASSWORD`, `INVITE_CODE`, `SYNC_KEY` (at least 32 characters). A missing or too short value stops the start with a clear message.
-PC: `SYNC_URL` (the site's origin; empty = sync off, the default) and `SYNC_KEY`.
+`PB_SUPERUSER_PASSWORD`, `INVITE_CODE` (at least 12 characters, no space at either end), `SYNC_KEY` (at least 32 characters). A missing or too short value stops the start with a clear message.
+Optional online: `GEOCODER_URL` (see Addresses), `SELL_FACTOR` and `LOW_BATTERY` (equal to those of the PC, or the numbers differ).
+PC: `SYNC_URL` (the site's origin; empty = sync off, the default) and `SYNC_KEY`; for `export-users.js` also `PB_URL`, `PB_SUPERUSER_EMAIL` and `PB_SUPERUSER_PASSWORD`.
 `http:` is accepted for `PUBLIC_URL`, `PB_URL` and `SYNC_URL` only on localhost / 127.0.0.1.
 
 ## Routes
@@ -51,16 +55,17 @@ JSON in and out. Errors are `{ "error": "<code>" }`. `me` = `{ mode: "online", u
 | `POST /app/logout` | 404 | 204, cookie removed |
 | `POST /app/forgot` `{ email }` | 404 | 202, always the same answer whether or not the address exists; 429 |
 | `POST /app/reset` `{ token, password }` | 404 | 204; 400 `token` or `password`; 429 |
-| `PUT /app/settings` `settings` | 404 | 200 `me`; 400 `settings`; 401 |
+| `PUT /app/settings` `settings` | 404 | 200 `me`; 400 `settings`; 401; 429 (more in the addition) |
 | `GET /app/data` | as the old `/api/data` | same shape, computed with the user's settings, `running: false`; 401 |
 | `GET /app/history?id=` | as the old `/api/history` | same; 401 |
 | `POST /app/scrape` | as the old `/api/scrape` | 404: only the PC scrapes |
 | `POST /app/sync` | 404 | see Sync |
 
-503 `{ error: "unavailable" }` when PocketBase does not answer. The old `/api/*` routes disappear from `web.js`.
+Every route: 400 `address`, `body` or `json`, 403 `host` or `origin`, 404, 405, 413 `size`, 415 `type`. The local app answers 405 to a method it does not know, such as `DELETE /app/telegram`.
+503 `{ error: "unavailable" }` when PocketBase does not answer, or when something else answers in its place (an HTML page of the host). The old `/api/*` routes disappear from `web.js`.
 
 Every POST and PUT except sync needs an `Origin` header equal to `PUBLIC_URL`, `Content-Type: application/json`, and a body of at most 10 KB.
-Every request needs the Host of `PUBLIC_URL`; otherwise 403.
+Every request needs the Host of `PUBLIC_URL`; otherwise 403, and the first five strange Hosts are logged so the owner can compare them with `PUBLIC_URL`.
 
 ## Accounts
 
@@ -68,13 +73,13 @@ Every request needs the Host of `PUBLIC_URL`; otherwise 403.
 `{ signup({ email, password, invite }), login({ email, password }), me(token), forgot(email), reset(token, password), saveSettings(user, settings) }`.
 `signup` and `login` resolve to `{ token, user }`, `me` to `user` or `null`; `user` = `{ id, email, settings }`.
 Failures throw an `Error` with `.status` and `.code` from the table above. It also exports `superuser()`, an authenticated `request(path, options)` that `setup.js` and `snapshot.js` reuse;
-it logs in again once when its token has expired.
+it logs in again once after a 401, 403 or 429.
 
-- Session: the PocketBase token in the cookie `pd_session`: `HttpOnly; SameSite=Lax; Path=/; Max-Age=` 30 days, plus `Secure` when `PUBLIC_URL` is https. JavaScript never sees it. `online.js` sets and clears it.
-- `me(token)` asks PocketBase and keeps the answer 60 s in a small bounded cache; saving settings drops that user's entry.
-- Password: 10 to 71 characters. Email trimmed and lowercased. The invite code is compared in constant time and checked before anything else is revealed.
+- Session: the PocketBase token in the cookie `__Host-pd_session` (`pd_session` on http://localhost), so another site on the same parent domain cannot plant one: `HttpOnly; SameSite=Lax; Path=/; Max-Age=` 30 days, plus `Secure` when `PUBLIC_URL` is https. JavaScript never sees it. `online.js` sets and clears it.
+- `me(token)` asks PocketBase and keeps the answer 60 s in a cache of at most 200 users; saving settings drops that user's entry.
+- Password: at least 10 characters and at most 72 bytes. Email trimmed and lowercased. The invite code is compared in constant time and checked before anything else is revealed.
 - Settings are validated on the server: at most 5 homes, name 1-30 characters and unique, city from `cities`, `minProfit` a whole number 0-2000. Defaults for a new account: `{ homes: [], minProfit: 60 }`.
-- Throttle in `online.js`, in memory and bounded: per email address 10 failed logins per 15 min, 3 reset mails per hour; for everyone together 60 login/signup/reset/forgot calls per minute. All calls reach PocketBase from one IP, so its own limit must not lock everybody out.
+- Throttle in `online.js`, in memory and bounded: per email address 10 failed logins per 15 min, 3 reset mails per hour; for everyone together 60 login/signup/reset/forgot calls per minute; per user 10 saves with a new address and 10 bot tokens per hour. All calls reach PocketBase from one IP, so its own limit must not lock everybody out.
 
 `online/setup.js` exports `setup(superuser, { publicUrl })`. `online.js` runs it at every start; running it twice changes nothing. It makes sure of:
 - `users`: list/create/update/delete/manage rules superuser only (`null`), view rule `id = @request.auth.id`, password login only (no OAuth2, OTP or MFA), token lifetime 30 days, minimum password length 10, field `settings` (json).
@@ -101,7 +106,7 @@ A failed push is logged in one line and never disturbs scraping, saving or alert
 
 ## Calculation
 
-`evaluate(listings, parts, cfg = CONFIG)`: `homes`, `minProfit` and `sellFactor` come from `cfg`. Results for the default stay identical.
+`evaluate(listings, parts, cfg = CONFIG)` is split into `readAd` (once per ad), `references` (once per snapshot) and `appraise` (per user), so `online.js` repeats only the last one per user. `homes`, `minProfit` and `sellFactor` come from `cfg`. Results for the default stay identical.
 A user's homes get the coordinates of the chosen city: the median of the ads in that city. `cities` = names in the snapshot, sorted. No address or geocoder is involved.
 The answer per user is cached as gzip until the snapshot or the settings change, at most 20 users.
 
@@ -150,7 +155,7 @@ Asked by the user. **Where this differs from the text above, this wins.** New fi
   The server keeps `lat`, `lon` and `exact` with each home; the browser gets `exact` but never coordinates.
 - `telegram` = `{ state: "off" }`, `{ state: "waiting", bot, link }` or `{ state: "on", bot }`. The bot token and chat id never go to the browser.
 - Validation: name at most 40 characters; 0 to 5 homes, home name 1-30 and unique; street 2-80 characters **without a house number** (a trailing number is refused with `housenumber`, but names such as "Plein 1940-1945" or "Rue du 11 Novembre" must pass);
-  postcode in the form of the country; country one of BE, NL, LU, FR, DE; `minProfit` and `alertMinProfit` whole numbers 0-2000.
+  postcode in the form of the country; country one of BE, NL, LU, FR, DE; `minProfit` and `alertMinProfit` whole numbers 0-2000. An `alertMinProfit` below `minProfit` is raised to `minProfit`.
 
 ## Addresses
 
@@ -173,7 +178,7 @@ Every user makes an own bot with @BotFather; our server sends them new deals thr
 
 `online/telegram.js` exports `telegram({ superuser, fetch })` -> `{ connect(user, token), check(user), disconnect(user), status(user), alert(users) }`.
 - Storage: collection `telegram` in PocketBase, every rule `null`, one record per user (relation, deleted with the user): `token` (hidden field), `chat`, `code`, `alerted` (json). `setup.js` creates it (task 1).
-- Alerts: after each accepted sync, outside the request and one run at a time, `online.js` evaluates per connected user and calls the sender. Same rules as `sendAlerts()` in `daily.js`: `pickAlerts` with the user's `alertMinProfit`,
+- Alerts: after each accepted sync, outside the request and one run at a time, `online.js` evaluates per connected user (the first 500) and calls the sender. Same rules as `sendAlerts()` in `daily.js`: `pickAlerts` with the user's `alertMinProfit`,
   ads still online only, the first run after connecting only remembers what is already online, at most 5 deals per message, marked as reported only after a successful send, `alerted` pruned to ads still in the snapshot.
   A bot that was blocked or whose token was revoked (401/403) goes back to `off`; a 429 is respected. One user's failure never stops the others.
 - The message is the one from `daily.js`: move `message()` into a small shared module instead of copying it; `daily.js` keeps its exact output.

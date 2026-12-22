@@ -5,6 +5,7 @@ const fs = require('fs/promises');
 const net = require('net');
 const os = require('os');
 const path = require('path');
+const { pipeline } = require('stream/promises');
 const gzip = require('util').promisify(require('zlib').gzip);
 
 const COOLDOWN = 2 * 60e3; // between manual scrapes, to stay polite to 2dehands
@@ -63,10 +64,11 @@ async function serve(req, res, root, p) {
     const etag = `"${stat.size}-${stat.mtimeMs}"`;
     const headers = { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag };
     if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end();
-    const body = await fs.readFile(file);
-    res.writeHead(200, headers).end(body);
+    const body = (await fs.open(file)).createReadStream(); // streamed: visitors who never read the answer must not each hold a whole file in memory
+    res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+    await pipeline(body, res).catch(e => { if (!/^ERR_STREAM/.test(e.code)) throw e; }); // the visitor left
   } catch (e) {
-    if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
+    if (!['ENOENT', 'ENOTDIR', 'ENAMETOOLONG'].includes(e.code)) throw e;
     res.writeHead(404).end();
   }
 }

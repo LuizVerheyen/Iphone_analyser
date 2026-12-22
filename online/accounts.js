@@ -70,7 +70,7 @@ function accounts({ pbUrl, email, password, invite, fetch = globalThis.fetch }) 
   async function signup({ email, password, invite: code }) {
     if (!invite || typeof code !== 'string' || !crypto.timingSafeEqual(sha(code), sha(invite))) throw fail(400, 'invite');
     email = mail(email);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255) throw fail(400, 'email');
+    if (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw fail(400, 'email');
     if (!goodPassword(password)) throw fail(400, 'password');
     // Sent once: after a timeout the account may exist, and the next attempt then says so.
     const res = await post('records', { email, password, passwordConfirm: password, settings: DEFAULTS });

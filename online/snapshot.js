@@ -76,12 +76,12 @@ function snapshot({ superuser }) {
       return f;
     };
     let res = await superuser(`${RECORDS}/${RECORD}`, { method: 'PATCH', body: form() });
-    await res.body?.cancel();
     if (res.status === 404) {
-      res = await superuser(RECORDS, { method: 'POST', body: form(RECORD) });
       await res.body?.cancel();
+      res = await superuser(RECORDS, { method: 'POST', body: form(RECORD) });
     }
-    if (!res.ok) throw down(`advertenties bewaren gaf ${res.status}`);
+    const saved = await res.json().catch(() => null); // the host can answer 200 with a web page while PocketBase sleeps
+    if (!res.ok || saved?.id !== RECORD) throw down(`advertenties bewaren gaf ${res.status}`);
   }
 
   // One at a time, so two syncs never take memory together and the last one wins everywhere.
@@ -95,7 +95,8 @@ function snapshot({ superuser }) {
   async function load() {
     const ask = async (path, options) => {
       const res = await superuser(path, options);
-      if (res.ok) return res;
+      const page = /^text\/html/.test(res.headers.get('content-type')); // from the host, not from PocketBase
+      if (res.ok && !page) return res;
       await res.body?.cancel();
       if (res.status === 404) return null;
       throw down(`advertenties laden gaf ${res.status}`);

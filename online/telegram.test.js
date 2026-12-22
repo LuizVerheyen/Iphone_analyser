@@ -117,6 +117,8 @@ test('check: a revoked token goes off, an unreachable PocketBase is not Telegram
   assert.deepStrictEqual(await T.status(u), { state: 'off' });
   pb.down = () => true;
   await assert.rejects(T.status(u), code(503, 'unavailable'));
+  const cut = telegram({ superuser: async () => new Response(new ReadableStream({ pull: c => c.error(new Error('cut off')) })) });
+  await assert.rejects(cut.status(u), code(503, 'unavailable'));
 });
 
 test('alert: the first run is silent, then at most 5, best first, each once', async () => {

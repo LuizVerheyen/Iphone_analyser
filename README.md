@@ -74,6 +74,8 @@ Alle geheimen en persoonlijke instellingen staan in `.env`. Dat bestand staat in
 | `DB_PORT` | `14333` | Poort van de database-container (1433 blijft vrij voor een SQL Server op Windows). |
 | `DB_NAME` | `iphone_deals` | Naam van de database. |
 
+De sleutels voor de online versie staan bij [Online versie](#online-versie).
+
 Na een wijziging in `.env`: herstart de server (zie Problemen oplossen) of log opnieuw in.
 
 ### Telegram instellen
@@ -155,12 +157,144 @@ De app bewaart bewust **geen** 2dehands-wachtwoord: een automatische login loopt
 
 Werkende toestellen aan minder dan de helft van de marktprijs krijgen "verdacht goedkoop" en zijn nooit een goede deal.
 
+## Online versie
+
+> **Nog niet online zetten zonder toestemming van 2dehands.** De online versie toont advertenties van 2dehands aan andere mensen. Daarvoor heb je eerst hun toestemming nodig, en die is **niet geregeld**. Tot dan geldt: test op je eigen pc.
+
+Dezelfde app, met accounts, voor enkele vrienden die je zelf uitnodigt. Je pc blijft scrapen en stuurt na elke geslaagde scrape de advertenties door. `online.js` toont ze op een website, met [PocketBase](https://pocketbase.io) voor de accounts en de laatst ontvangen advertenties. Staat je pc uit, dan blijft de site werken met die laatste gegevens.
+
+Elke gebruiker maakt een account met je uitnodigingscode en kiest eigen vertrekplaatsen, een eigen minimumwinst en eventueel meldingen via een eigen Telegram-bot. Gebruikers zien niets van elkaar. De lokale app werkt gewoon verder zonder login. De technische afspraken staan in [docs/ONLINE.md](docs/ONLINE.md).
+
+**Stand:** gebouwd en getest op de eigen pc. **Op Hostinger zelf is nog niets getest**; wat daarvan afhangt, staat hieronder met *(niet getest op Hostinger)*.
+
+### Instellingen op de website
+
+Vul ze in bij de omgevingsvariabelen van de Node-app in Hostinger, nooit in een bestand in git. Ontbreekt er een of is ze fout, dan start de app niet en noemt de log de naam (nooit de waarde).
+
+| Sleutel | Betekenis |
+|---|---|
+| `PUBLIC_URL` | Het adres van de site, met `https://` en zonder `/` op het einde. Exact het adres dat bezoekers gebruiken, dus let op `www`. |
+| `PORT` | Poort van de app. Geeft Hostinger zelf een poort door *(niet getest op Hostinger)*, vul dan niets in. |
+| `PB_URL` | Adres van PocketBase. Leeg = hetzelfde als `PUBLIC_URL`, wat op Hostinger klopt. |
+| `PB_SUPERUSER_EMAIL`, `PB_SUPERUSER_PASSWORD` | De beheerder van PocketBase. |
+| `INVITE_CODE` | De code die je aan vrienden geeft. Minstens 12 tekens. |
+| `SYNC_KEY` | Geheime sleutel tussen je pc en de site. Minstens 32 tekens, zonder spaties of accenten. |
+| `SELL_FACTOR`, `LOW_BATTERY` | Zoals op je pc. Zet ze **op allebei gelijk**, anders toont de site andere winsten dan je pc. |
+| `GEOCODER_URL` | Leeg laten: dan zoekt Photon (OpenStreetMap) de straten op. |
+
+Een sleutel maken, in PowerShell: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+
+### Instellingen op je pc (`.env`)
+
+| Sleutel | Betekenis |
+|---|---|
+| `SYNC_URL` | Het adres van de site, hetzelfde als `PUBLIC_URL`. Leeg = niets doorsturen (standaard). |
+| `SYNC_KEY` | Dezelfde sleutel als op de site. |
+| `PB_URL`, `PB_SUPERUSER_EMAIL`, `PB_SUPERUSER_PASSWORD` | **Enkel** om gegevens van gebruikers op te halen (zie verder). |
+
+### Online zetten op Hostinger Free, stap voor stap
+
+Stappen met **(jij)** kan alleen de eigenaar doen: ze vragen een account, een wachtwoord of een beslissing. De namen van knoppen in Hostinger kunnen verschillen *(niet getest op Hostinger)*.
+
+1. **(jij)** Regel de toestemming van 2dehands.
+2. **(jij)** Kijk in je Hostinger-account of je het gratis plan te zien krijgt. Niet elk account krijgt het. Het duurt 12 maanden, en de site gaat slapen na 7 dagen zonder bezoek.
+3. Maak een zip van de code. Zo gaan `.env`, `export/` en `node_modules/` nooit mee, want alleen bestanden uit git komen erin:
+
+   ```powershell
+   git archive --format=zip -o ..\phonedeals-online.zip online/accounts
+   ```
+
+   Is de branch al samengevoegd, schrijf dan `main` in plaats van `online/accounts`.
+4. **(jij)** Maak in Hostinger een Node.js-website met die zip. Kies Node 22 of nieuwer. Het startbestand is **`online.js`** (of het commando `npm run start:online`). Kies nooit `server.js` of `npm start`: dat is de lokale app, die scrapet en een SQL Server zoekt.
+5. **(jij)** Vul alle omgevingsvariabelen hierboven in, behalve de twee van de beheerder als je die nog niet hebt.
+6. **(jij)** Maak PocketBase: **Websites > Manage site > Databases > PocketBase > Create**. Bewaar het e-mailadres en een lang, uniek wachtwoord in je wachtwoordbeheerder. Het wachtwoord wordt maar één keer getoond.
+
+   Kijk dit na **voor je de rest doet**. Volgens [Hostinger](https://www.hostinger.com/support/hostinger-free-plan-limits-and-whats-included/) hoort er één PocketBase-database bij het gratis plan. De [hulppagina over PocketBase](https://www.hostinger.com/support/how-to-add-a-pocketbase-backend-to-a-website-at-hostinger/) beschrijft dit menu, maar vraagt een Web- of Cloudplan en zegt dat PocketBase stap voor stap wordt uitgerold (gelezen op 22 december 2026). Ontbreekt de knop, of krijg je fout 422, dan heeft je account het nog niet: vraag het aan Hostinger. Zonder PocketBase werkt de online versie niet.
+7. **(jij)** Vul `PB_SUPERUSER_EMAIL` en `PB_SUPERUSER_PASSWORD` in en start de app **meteen**. Een nieuwe PocketBase laat iedereen accounts maken tot onze app ze bij de eerste start dichtzet. In de log (volgens Hostinger: het dashboard van de site, **Runtime Logs**) hoort te staan: `ready, 0 ads loaded`. Bij elke nieuwe versie begint die log opnieuw.
+8. **(jij)** Open `https://<je-site>/_/`, log in en kijk bij `users`: die moet leeg zijn. Staat er een onbekende, verwijder die. Doe dit in een privévenster of een ander browserprofiel en log daarna uit, want het beheer staat op hetzelfde adres als de app.
+9. **(jij)** Doe de twee controles hieronder (Host en IP-adressen).
+10. **(jij)** Zet `SYNC_URL` en `SYNC_KEY` in `.env` op je pc en herstart de server. Na de volgende scrape staan de advertenties online. Niet wachten? `node online/push-once.js` stuurt één keer wat al in de database staat, zonder te scrapen.
+11. Maak een account, doorloop de stappen en geef pas daarna het adres en de uitnodigingscode door.
+
+### Twee controles na de eerste start
+
+Deze twee hangen af van hoe Hostinger bezoekers doorstuurt, en zijn dus **niet getest op Hostinger**.
+
+**1. Komt het adres van de site goed door?**
+
+- *Wat je ziet als het fout is:* elke pagina toont `{"error":"host"}` (403). In de log staat `refused (403): Host is "…", X-Forwarded-Host is "…", PUBLIC_URL says …`.
+- *Wat je doet:* is `Host` gewoon je echte adres (met of zonder `www`, of het tijdelijke domein), pas dan `PUBLIC_URL` aan en herstart. Is `Host` iets interns zoals `127.0.0.1:3000`, dan geeft de proxy je adres niet door. Dat los je niet op met een instelling: de controle in `online.js` (zoek op `given !== host`) moet dan `X-Forwarded-Host` gebruiken. Doe dat alleen als de log daar je echte adres toont.
+
+**2. Ziet PocketBase het echte IP-adres van bezoekers?**
+
+- *Waarom:* PocketBase telt logins per IP-adres. Ziet het iedereen als één adres, dan deelt onze server die telling met vreemden. Met 10 foute pogingen per minuut kan een vreemde onze server dan buitensluiten.
+- *Hoe je kijkt:* open `https://<je-site>/_/` op je gsm, **met wifi uit**, en ga naar **Settings > Application > IP proxy headers**. Daar staat welk adres PocketBase ziet en welke header het vond. Vergelijk met je echte IP-adres (zoek op "what is my ip").
+- *Wat je doet als het niet klopt:* vul bij **Trusted IP proxy headers** de gevonden header in (vaak `X-Forwarded-For`), laat **IP priority** op **Use rightmost IP** staan, bewaar en kijk opnieuw. Kies "leftmost" niet: dat deel kan een bezoeker zelf verzinnen. Onze app laat deze instelling met rust.
+- *Wat je ziet als iemand het misbruikt:* `not ready, trying again: PocketBase: superuser kan niet inloggen (429)` in de log, en "niet bereikbaar" op de site. Het gaat vanzelf over als de pogingen stoppen.
+
+### Mail voor "wachtwoord vergeten"
+
+Er is nog geen maildienst gekozen. **Zonder maildienst werkt alles behalve de herstelmail**: aanmelden, inloggen, deals, kaart, instellingen en Telegram. "Wachtwoord vergeten" zegt dan wel dat er een mail komt, maar er komt niets aan. Intussen kan je zelf helpen: open `/_/`, kies de gebruiker bij `users` en geef een nieuw wachtwoord in.
+
+**(jij)** Later instellen, in `/_/` bij **Settings > Mail settings**: vul **Sender address** in (een adres dat je maildienst toelaat), zet **Use SMTP mail server** aan, vul de gegevens van je maildienst in en gebruik **Send test email**. Zolang één van de twee ontbreekt, komt er niets aan. Vraagt iemand binnen 2 minuten een tweede mail, dan wordt die zonder melding overgeslagen.
+
+### Testen op je eigen pc
+
+`npm test` draait alles. De tests met accounts en de volledige proef (`online/integration.test.js`) hebben PocketBase 0.40.6 nodig: zet `pocketbase.exe` in de map `pb/`. Ontbreekt het, dan worden ze overgeslagen.
+
+Zelf rondklikken, in één PowerShell-venster:
+
+```powershell
+$env:PB_SUPERUSER_EMAIL = 'test@example.test'
+$env:PB_SUPERUSER_PASSWORD = node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"
+$env:SYNC_KEY = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+$env:INVITE_CODE = 'alleen-om-te-testen'
+$env:PUBLIC_URL = 'http://localhost:3100'
+$env:SYNC_URL = $env:PUBLIC_URL
+$env:PB_URL = 'http://127.0.0.1:8090'
+$env:PORT = '3100'
+pb\pocketbase.exe superuser upsert $env:PB_SUPERUSER_EMAIL $env:PB_SUPERUSER_PASSWORD --dir pb\test\data
+$pocketbase = Start-Process pb\pocketbase.exe 'serve --http 127.0.0.1:8090 --dir pb\test\data' -PassThru -WindowStyle Hidden
+$site = Start-Process node online.js -PassThru -NoNewWindow
+node online/push-once.js        # leest je echte database, scrapet niet
+```
+
+Open daarna <http://localhost:3100>. Klaar? `Stop-Process $site.Id, $pocketbase.Id`, verwijder de map `pb\test` en sluit het venster.
+
+### Terugdraaien
+
+- **Doorsturen stoppen:** maak `SYNC_URL` leeg in `.env` op je pc en herstart de server. De lokale app merkt er niets van.
+- **Site stoppen (jij):** zet de Node-app uit in Hostinger. PocketBase blijft dan nog bereikbaar op `/api` en `/_/`, maar is dichtgezet.
+- **Vorige versie terugzetten (jij):** maak een zip van de vorige commit (`git archive --format=zip -o ..\vorige.zip <commit>`) en zet die online. Accounts en advertenties staan in PocketBase en blijven bewaard.
+- **Alles weg (jij):** haal eerst de gegevens op die je wil houden (of maak een back-up in `/_/` bij **Settings > Backups**) en verwijder dan PocketBase en de site. Dat kan je niet ongedaan maken.
+
+### Gegevens van gebruikers ophalen
+
+Zet `PB_URL` (het adres van de site), `PB_SUPERUSER_EMAIL` en `PB_SUPERUSER_PASSWORD` in `.env` op je pc en draai:
+
+```powershell
+node online/export-users.js
+```
+
+Dat maakt `export/users-<datum>.json` met per gebruiker een willekeurige sleutel, naam, vertrekplaatsen met coördinaten en instellingen. Er staan geen e-mailadressen, wachtwoorden of Telegram-codes in. De plaatsen zijn **niet geanonimiseerd**: bewaar het bestand veilig en deel het niet. De map `export/` staat niet in git.
+
+Wil iemand weg? Verwijder de gebruiker in `/_/` bij `users`. De Telegram-koppeling verdwijnt mee; oude exportbestanden wis je zelf.
+
+### Goed om te weten
+
+- **Herstart de app** als je `public/index.html` aanpast (de beveiliging van de scripts wordt bij de start berekend) en als je PocketBase opnieuw aanmaakt.
+- **Limieten:** alle bezoekers samen hebben 60 aanmeld-, login- en herstelpogingen per minuut. Eén persoon kan die opgebruiken, en dan moet iedereen even wachten. Wie al ingelogd is, merkt er niets van. Na 10 foute wachtwoorden is een e-mailadres 15 minuten geblokkeerd, ook voor de echte eigenaar.
+- **Uitloggen** wist de sessie in die browser. Een gestolen sessie blijft tot 30 dagen geldig; een nieuw wachtwoord maakt ze meteen ongeldig.
+- **Meldingen** via Telegram gaan naar de eerste 500 gebruikers met een gekoppelde bot. Er is online geen ochtendbericht.
+- **Nog te meten op Hostinger:** geheugen, opstarttijd en hoe snel PocketBase wakker wordt. Op de pc gebruikten app en PocketBase samen ongeveer 127 MB, met ruim 3.000 advertenties.
+
 ## Commando's
 
 | Commando | Wat het doet |
 |---|---|
 | `npm start` | Start de server in de voorgrond (dashboard op `localhost:PORT`). |
-| `npm test` | Draait alle tests (`node --test`): rekenlogica, webserver en opslag. De opslagtest gebruikt een aparte database `iphone_deals_test` en wordt overgeslagen zonder database. |
+| `npm test` | Draait alle tests (`node --test`): rekenlogica, webserver, opslag en de online versie. De opslagtest gebruikt een aparte database `iphone_deals_test` en wordt overgeslagen zonder database. |
+| `npm run start:online` | Start de online versie (zie Online versie). |
 | `npm run daily` | Scrapet en stuurt nu het Telegram-bericht. |
 | `npm run daily:dry` | Scrapet en toont het bericht zonder te versturen. |
 | `install.ps1` | Achtergrondserver bij login + bureaublad-icoon. |
@@ -180,15 +314,20 @@ lib.test.js        Tests van de rekenlogica (node:test)
 store.test.js      Test van opslaan en terugladen (overgeslagen zonder database)
 web.test.js        Tests van web.js
 daily.js           Dagelijks Telegram-bericht
+message.js         Tekst van de Telegram-melding, gedeeld met de online versie
+online.js          Server van de online versie
+online.test.js     Tests van online.js
+online/            Accounts, adressen, Telegram per gebruiker, doorsturen, export en hun tests
 public/            Dashboard: index.html, css/ en js/ (vanilla, geen build-stap)
 docs/DESIGN.md     Ontwerp en naslag van de frontend-modules
+docs/ONLINE.md     Afspraken van de online versie
 start-server.vbs   Start de server onzichtbaar en herstart hem bij een crash
 install.ps1        Windows-installatie (taakplanner + snelkoppeling)
 app.ico            App-icoon
 .env.example       Sjabloon voor je configuratie
 ```
 
-Lokaal aangemaakt en niet in git: `.env`, `server.log`, `node_modules/`.
+Lokaal aangemaakt en niet in git: `.env`, `server.log`, `node_modules/`, `pb/`, `export/`.
 
 ## Waar de data staat
 
@@ -222,7 +361,7 @@ Winst, reparatiekost en rijtijd worden niet opgeslagen: die berekent `lib.js` te
 - **Test voor je iets aan de logica verandert.** `npm test` moet groen blijven; voeg een test toe bij elke nieuwe regel voor defecten of modellen.
 - **Gebruik `npm run daily:dry`** om het bericht te controleren zonder je telefoon te spammen.
 - **Scrape beleefd.** De app wacht tussen elke aanvraag en haalt om de 10 minuten enkel de nieuwste ±90 advertenties op en één keer per uur alles. Verlaag die intervallen niet: zo blijft je IP welkom en belast je de sites niet.
-- **Gebruik de data enkel voor jezelf.** Advertenties en prijzen zijn van 2dehands, de verkopers en mobilesentrix. Publiceer of verkoop ze niet.
+- **Gebruik de data enkel voor jezelf.** Advertenties en prijzen zijn van 2dehands, de verkopers en mobilesentrix. Publiceer of verkoop ze niet. Ook de [online versie](#online-versie) mag je pas met anderen delen na toestemming van 2dehands.
 - **Controleer altijd zelf de foto's en de verkoper** voor je ergens heen rijdt. De defectherkenning werkt op trefwoorden en mist dingen.
 - **Back-up** is enkel nodig voor de database als je de historiek wil bewaren: `docker exec iphone-deals-db /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "<wachtwoord>" -C -Q "BACKUP DATABASE iphone_deals TO DISK='/var/opt/mssql/iphone_deals.bak'"`. Al de rest staat in git of `.env`.
 
