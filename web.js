@@ -31,6 +31,9 @@ function allowedHost(host) {
   return v ? LAN.check(name, 'ipv' + v) : NAMES.includes(name) || isTailnet(name);
 }
 
+// The Origin a browser sends for our own page. tailscale serve ends the HTTPS, so this server only sees http.
+const ownOrigin = host => (isTailnet(host) ? 'https://' : 'http://') + host;
+
 // URL path -> file on disk, or null. Only these places are ever served: the project root holds .env and data.json.
 function fileFor(root, p) {
   if (p === '/') p = '/index.html';
@@ -107,8 +110,7 @@ module.exports = ({ getData, history, startScrape, root = __dirname }) => {
 
     if (req.method === 'POST') {
       const { origin } = req.headers; // browsers always send it with a POST; another site must not start scrapes
-      const scheme = isTailnet(host) ? 'https://' : 'http://'; // tailscale serve ends the HTTPS, so this server only sees http
-      if (origin !== undefined && origin.toLowerCase() !== scheme + host) return res.writeHead(403).end();
+      if (origin !== undefined && origin.toLowerCase() !== ownOrigin(host)) return res.writeHead(403).end();
       if (p !== '/app/scrape') return res.writeHead(404).end();
       if (Date.now() - lastManual < COOLDOWN || startScrape() === false) return res.writeHead(429).end();
       lastManual = Date.now();
@@ -125,4 +127,4 @@ module.exports = ({ getData, history, startScrape, root = __dirname }) => {
 
   return guard(handle);
 };
-Object.assign(module.exports, { address, answer, guard, json, serve, takesGzip });
+Object.assign(module.exports, { address, allowedHost, answer, guard, json, ownOrigin, serve, takesGzip });

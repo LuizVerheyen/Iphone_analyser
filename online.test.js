@@ -188,6 +188,19 @@ test('every request needs our Host, every change our Origin and JSON', async t =
   }
 });
 
+test('on the home network: every address of this PC, with the Origin that goes with it, and no other', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { ask } = await start(t, { lan: true });
+  for (const Host of ['192.168.4.148:3000', 'localhost:3000', '127.0.0.1:3000']) {
+    assert.strictEqual((await ask('GET', '/', { headers: { Host } })).status, 200, Host);
+    const out = await ask('POST', '/app/logout', { as: 'an', headers: { Host, Origin: 'http://' + Host } });
+    assert.ok(out.status < 300, Host);
+    assert.doesNotMatch(String(out.headers['set-cookie']), /Secure|__Host-/); // a phone would drop it over http
+    for (const Origin of [undefined, 'http://evil.example', 'http://192.168.4.9:3000', 'https://' + Host]) assert.deepStrictEqual(await code(ask('POST', '/app/logout', { as: 'an', headers: { Host, Origin } })), [403, 'origin'], `${Host} ${Origin}`);
+  }
+  for (const Host of ['evil.example', '8.8.8.8:3000', 'evil.ts.net']) assert.deepStrictEqual(await code(ask('GET', '/', { headers: { Host } })), [403, 'host'], Host);
+});
+
 test('request bodies: size, JSON and shape', async t => {
   const { ask } = await start(t);
   const login = (body, headers) => code(ask('POST', '/app/login', { body, headers }));

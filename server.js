@@ -1,7 +1,9 @@
 // Scrapes 2dehands.be iPhone listings + mobilesentrix.eu part prices, stores them in SQL Server
 // (store.js, docker-compose.yml), and serves the dashboard on http://localhost:3000. Run: node server.js
+const fs = require('fs');
 const http = require('http');
 const os = require('os');
+const path = require('path');
 const L = require('./lib');
 const store = require('./store');
 const web = require('./web');
@@ -67,6 +69,9 @@ async function scrapeParts() {
   }
 }
 
+// Where the ads go after each scrape: the version with accounts on this PC (below), otherwise SYNC_URL, if set.
+let site = { url: process.env.SYNC_URL, key: process.env.SYNC_KEY };
+
 let running = false;
 async function scrape(pages = FULL_PAGES) {
   if (running) return;
@@ -78,8 +83,8 @@ async function scrape(pages = FULL_PAGES) {
     if (pages === FULL_PAGES) db.lastScrape = now; // "still online" is judged against full scrapes only
     await save();
     console.log(`${now} ${pages === FULL_PAGES ? 'scrape' : 'quick scrape'} ok: ${fresh} new, ${Object.keys(db.listings).length} stored`);
-    // To the online version, only when SYNC_URL is set. Not awaited and never rejects. Not from daily.js, which exits right after.
-    if (require.main === module) push(db, store.history, { url: process.env.SYNC_URL, key: process.env.SYNC_KEY });
+    // Not awaited and never rejects. Not from daily.js, which exits right after.
+    if (require.main === module) push(db, store.history, site);
   } catch (e) {
     console.error('scrape failed:', e.message);
     await save().catch(e2 => console.error('save failed:', e2.message)); // keep whatever pages did arrive
@@ -91,16 +96,25 @@ if (require.main !== module) return; // daily.js reuses the scraper without star
 
 // No database yet (Docker still starting): exit, start-server.vbs tries again 10 s later.
 ready.catch(e => { console.error('database unavailable:', e.message); process.exit(1); });
-ready.then(() => http.createServer(web({
-  getData: () => ({ lastScrape: db.lastScrape, running, config: L.CONFIG, listings: L.evaluate(Object.values(db.listings), db.parts) }),
-  history: store.history,
-  startScrape: () => { if (running) return false; scrape(); },
-})).listen(PORT, HOST, () => {
+// With PocketBase in pb/ the dashboard has accounts; without it, everyone on the network sees the same page.
+const PB = path.join(__dirname, 'pb'), exe = path.join(PB, 'pocketbase.exe');
+const listening = () => {
   console.log(`Dashboard: http://localhost:${PORT}`);
   if (/^(127\.|localhost$|::1$)/.test(HOST)) return;
   // Every network card, Docker and WSL included: only the user knows which one is the wifi.
   for (const a of Object.values(os.networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal && ['0.0.0.0', '::', a.address].includes(HOST)) console.log(`Op je wifi: http://${a.address}:${PORT}`);
-}));
+};
+async function withAccounts() {
+  site = await require('./online/home').start({ exe, dir: PB, port: PORT, host: HOST });
+  listening();
+  push(db, store.history, site); // what the database already has, without waiting for the first scrape
+}
+if (fs.existsSync(exe)) ready.then(withAccounts).catch(e => { console.error('accounts unavailable:', e.message); process.exit(1); });
+else ready.then(() => http.createServer(web({
+  getData: () => ({ lastScrape: db.lastScrape, running, config: L.CONFIG, listings: L.evaluate(Object.values(db.listings), db.parts) }),
+  history: store.history,
+  startScrape: () => { if (running) return false; scrape(); },
+})).listen(PORT, HOST, listening));
 
 // Keep Windows from idle-sleeping while the server runs (works on mains power). The helper
 // waits on stdin, so it exits, and releases the request, as soon as this process dies.

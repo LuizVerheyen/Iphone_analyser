@@ -108,8 +108,9 @@ function policy(root) {
     "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
 }
 
+// lan: on the home network, reached by any name or address of this PC instead of publicUrl alone (online/home.js).
 // accounts, snapshot, places and telegram: see online/. ready() -> false until PocketBase has been set up.
-function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, ready = () => true, root = __dirname }) {
+function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, lan = false, ready = () => true, root = __dirname }) {
   const { host, protocol } = new URL(publicUrl), https = protocol === 'https:'; // the proxy ends the HTTPS, so only this address knows
   const HEADERS = {
     'Cache-Control': 'no-store', // serve() replaces it for files
@@ -279,7 +280,7 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, read
     const get = req.method === 'GET' || req.method === 'HEAD';
     if (!get) res.setHeader('Connection', 'close'); // an answer before the body was read must not wait for the rest of it
     const given = (req.headers.host || '').toLowerCase();
-    if (given !== host) {
+    if (lan ? !web.allowedHost(given) : given !== host) {
       if (strangeHosts.size < 5 && !strangeHosts.has(given)) { // the owner has no other way to see what the proxy passes on
         strangeHosts.add(given);
         console.error(`refused (403): Host is ${JSON.stringify(given.slice(0, 100))}, X-Forwarded-Host is ${JSON.stringify(req.headers['x-forwarded-host']?.slice(0, 100))}, PUBLIC_URL says ${host}`);
@@ -296,7 +297,7 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, read
     const run = routes[`${get ? 'GET' : req.method} ${p}`];
     if (!run) throw fail(404, 'route');
     if (!get && p !== '/app/sync') {
-      if (req.headers.origin !== publicUrl) throw fail(403, 'origin');
+      if (req.headers.origin !== (lan ? web.ownOrigin(given) : publicUrl)) throw fail(403, 'origin');
       if (req.method !== 'DELETE' && !/^application\/json\s*(;|$)/i.test(req.headers['content-type'])) throw fail(415, 'type');
     }
     return run(req, res, url);
@@ -323,16 +324,16 @@ function config(env) {
   return c;
 }
 
-async function main() {
-  const { publicUrl, port, pbUrl, email, password, invite, syncKey } = config(process.env);
+// Resolves when PocketBase is set up and the ads are loaded.
+async function serve({ publicUrl, port, pbUrl, email, password, invite, syncKey }, { host, lan } = {}) {
   const accounts = require('./online/accounts').accounts({ pbUrl, email, password, invite }), { superuser } = accounts;
   const snapshot = require('./online/snapshot').snapshot({ superuser });
   const places = require('./online/places').places({ url: process.env.GEOCODER_URL });
   const telegram = require('./online/telegram').telegram({ superuser });
   const { setup } = require('./online/setup');
   let ready = false;
-  const server = http.createServer(online({ publicUrl, syncKey, accounts, snapshot, places, telegram, ready: () => ready }));
-  server.listen(port, () => console.log(`PhoneDeals online: ${publicUrl}`));
+  const server = http.createServer(online({ publicUrl, syncKey, accounts, snapshot, places, telegram, lan, ready: () => ready }));
+  server.listen(port, host, () => console.log(`PhoneDeals online: ${publicUrl}`));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
     server.close(() => process.exit());
     setTimeout(() => process.exit(), 5e3).unref(); // a request that hangs must not hold up a new deploy
@@ -353,5 +354,5 @@ async function main() {
   }
 }
 
-module.exports = { online, config, hasHouseNumber };
-if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1); });
+module.exports = { online, serve, config, hasHouseNumber };
+if (require.main === module) (async () => serve(config(process.env)))().catch(e => { console.error(e.message); process.exit(1); });

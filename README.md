@@ -85,9 +85,18 @@ Na een wijziging in `.env`: herstart de server (zie Problemen oplossen) of log o
 3. Open **je eigen bot** (niet BotFather) en druk op **Start**.
 4. Test: `npm run daily` stuurt meteen een bericht. `npm run daily:dry` toont het enkel in de terminal.
 
+### Met accounts op je eigen pc
+
+Zet [`pocketbase.exe`](https://github.com/pocketbase/pocketbase/releases) (0.40.6) in de map `pb/` en herstart de server. De app start PocketBase dan zelf mee, en op hetzelfde adres vraagt ze voortaan een login. Scrapen en je gewone Telegram-berichten blijven werken.
+
+- De uitnodigingscode om een account te maken staat in `pb/uitnodigingscode.txt`. De accounts staan in `pb/pb_data`: maak daar een back-up van als je de map verplaatst.
+- PocketBase zelf is enkel op deze pc bereikbaar. De app wel op je thuisnetwerk, over gewone http: gebruik een wachtwoord dat je nergens anders gebruikt.
+- "Wachtwoord vergeten" werkt hier niet, want er is geen mail ingesteld.
+- Zonder login verder: hernoem `pb/pocketbase.exe` en herstart de server. De accounts blijven bewaard.
+
 ### Openen op je gsm of een ander toestel (optioneel)
 
-**Er is geen login.** Iedereen op je netwerk kan het dashboard dan openen, en uit de getoonde afstanden valt ruwweg af te leiden waar je adressen liggen. Doe dit enkel op je eigen thuisnetwerk en stuur de poort **nooit** door op je router (port forwarding).
+**Zonder PocketBase is er geen login.** Iedereen op je netwerk kan het dashboard dan openen, en uit de getoonde afstanden valt ruwweg af te leiden waar je adressen liggen. Doe dit enkel op je eigen thuisnetwerk en stuur de poort **nooit** door op je router (port forwarding).
 
 1. Zet `HOST=0.0.0.0` in `.env` en herstart de server (zie Problemen oplossen).
 2. Open de poort in de firewall, in PowerShell **als administrator** (andere `PORT`? pas `3000` aan):
@@ -163,7 +172,7 @@ Werkende toestellen aan minder dan de helft van de marktprijs krijgen "verdacht 
 
 Dezelfde app, met accounts, voor enkele vrienden die je zelf uitnodigt. Je pc blijft scrapen en stuurt na elke geslaagde scrape de advertenties door. `online.js` toont ze op een website, met [PocketBase](https://pocketbase.io) voor de accounts en de laatst ontvangen advertenties. Staat je pc uit, dan blijft de site werken met die laatste gegevens.
 
-Elke gebruiker maakt een account met je uitnodigingscode en kiest eigen vertrekplaatsen, een eigen minimumwinst en eventueel meldingen via een eigen Telegram-bot. Gebruikers zien niets van elkaar. De lokale app werkt gewoon verder zonder login. De technische afspraken staan in [docs/ONLINE.md](docs/ONLINE.md).
+Elke gebruiker maakt een account met je uitnodigingscode en kiest eigen vertrekplaatsen, een eigen minimumwinst en eventueel meldingen via een eigen Telegram-bot. Gebruikers zien niets van elkaar. Dezelfde accounts kunnen ook op je eigen pc: zie [Met accounts op je eigen pc](#met-accounts-op-je-eigen-pc). De technische afspraken staan in [docs/ONLINE.md](docs/ONLINE.md).
 
 **Stand:** gebouwd en getest op de eigen pc. **Op Hostinger zelf is nog niets getest**; wat daarvan afhangt, staat hieronder met *(niet getest op Hostinger)*.
 

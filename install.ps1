@@ -16,7 +16,8 @@ if ($Uninstall) {
   $loops = $all | Where-Object { $_.Name -eq 'wscript.exe' -and $_.CommandLine -like '*start-server.vbs*' }
   $cmds = $all | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*server.js >> server.log*' }
   $nodes = $all | Where-Object { $_.ParentProcessId -in $cmds.ProcessId }
-  @($loops) + @($cmds) + @($nodes) | Where-Object { $_ } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  $bases = $all | Where-Object { $_.Name -eq 'pocketbase.exe' -and $_.ParentProcessId -in $nodes.ProcessId }
+  @($loops) + @($cmds) + @($nodes) + @($bases) | Where-Object { $_ } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Remove-Item $shortcut -ErrorAction SilentlyContinue
   Write-Host 'Verwijderd: taak en snelkoppeling. Je data (data.json, .env) blijft staan.'
   return
