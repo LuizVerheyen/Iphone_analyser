@@ -4,29 +4,10 @@
 const fs = require('fs');
 const path = require('path');
 const L = require('./lib');
+const message = require('./message');
 
 const TOP = +(process.env.DAILY_TOP || 5);
 const ENV = path.join(__dirname, '.env');
-const PART = { screen: 'scherm', battery: 'batterij', backglass: 'achterglas', port: 'laadpoort', camera: 'camera' };
-const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-
-function message(deals, header) {
-  const today = new Date().toLocaleDateString('nl-BE', { day: 'numeric', month: 'long' });
-  if (!deals.length) return `📱 iPhone-deals ${today}\nVandaag geen goede deals gevonden.`;
-  return `📱 <b>${header || `Top ${deals.length} iPhone-deals – ${today}`}</b>\n\n` + deals.map((l, i) => {
-    const storage = l.storage ? ` ${l.storage >= 1024 ? '1 TB' : l.storage + ' GB'}` : '';
-    const isNew = Date.now() - Date.parse(l.firstSeen) < 24 * 3600e3 ? '🆕 ' : '';
-    const repair = l.damage.broken
-      ? `🔧 Reparatie nodig: ${l.repairParts.map(p => `${PART[p.part]} €${Math.round(p.cost)}`).join(' + ')}${l.damage.guessed ? ' (gok: defect niet gespecificeerd)' : ''}`
-      : '✅ Werkt, geen reparatie nodig';
-    const ride = h => l.rides[h] ? `${h} ${l.rides[h].min} min (${l.rides[h].km} km)` : `${h} ?`;
-    return `${i + 1}. ${isNew}<a href="${esc(l.url)}">${esc(l.modelLabel + storage)}</a> – €${Math.round(l.price)}\n`
-      + `<i>${esc(l.title)}</i>\n`
-      + `💶 Winst ±€${l.profit} (verkoop ±€${l.sellPrice}, koop max €${l.goodBuy})\n`
-      + `${repair}\n`
-      + `📍 ${esc(l.city || '?')} · ${Object.keys(l.rides).map(ride).join(' · ')}`;
-  }).join('\n\n');
-}
 
 async function telegram(method, body) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
