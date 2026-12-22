@@ -53,7 +53,7 @@ async function start(t, { publicUrl, ...deps } = {}) {
     assert.deepStrictEqual([path.split('?')[0], query.get('filter'), query.get('fields')], ['/api/collections/telegram/records', "chat != ''", 'expand.user.id,expand.user.settings']);
     return Response.json({ items: connected.map(id => ({ expand: { user: { id, settings: users[id].settings } } })) });
   };
-  const places = { find: async q => { saw.finds.push(q); return q.street === 'Nergens' ? null : { lat: 50.8467, lon: 4.3525, exact: q.street !== 'Vaag' }; } };
+  const places = { find: async q => { saw.finds.push(q); return q.street === 'Nergens' ? null : { lat: 50.8467, lon: 4.3525, exact: q.street !== 'Vaag', ...q.street === 'Vaag' && { suggestions: ['Vaagstraat'] } }; } };
   const telegram = {
     status: async user => states[user.id] ?? { state: 'off' },
     connect: async (user, token) => { if (token !== 'good') throw fail(400, 'token'); states[user.id] = { state: 'waiting', bot: 'x_bot', link: 'https://t.me/x_bot?start=1', token: 'SECRET', chat: 'SECRET' }; return states[user.id]; },
@@ -282,9 +282,10 @@ test('settings: only new and changed homes are looked up, and nothing is saved w
   const put = homes => ask('PUT', '/app/settings', { as: 'an', body: { ...SETTINGS, homes, extra: 1 } });
   const first = await put([{ ...HOME, lat: 1, lon: 2, exact: false, extra: 1 }, { name: 'Oma', street: '  Vaag ', postcode: '1234ab', country: 'NL' }, { ...HOME, name: 'Lux', postcode: 'L-1648', country: 'LU' }]);
   assert.strictEqual(first.status, 200);
-  assert.deepStrictEqual(first.json.user.settings, { ...SETTINGS, homes: [{ ...HOME, exact: true }, { name: 'Oma', street: 'Vaag', postcode: '1234 AB', country: 'NL', exact: false }, { ...HOME, name: 'Lux', postcode: '1648', country: 'LU', exact: true }] });
+  assert.deepStrictEqual(first.json.user.settings, { ...SETTINGS, homes: [{ ...HOME, exact: true }, { name: 'Oma', street: 'Vaag', postcode: '1234 AB', country: 'NL', exact: false, suggestions: ['Vaagstraat'] }, { ...HOME, name: 'Lux', postcode: '1648', country: 'LU', exact: true }] });
   assert.deepStrictEqual(saw.finds, [{ street: 'Veldstraat', postcode: '9000', country: 'BE' }, { street: 'Vaag', postcode: '1234 AB', country: 'NL' }, { street: 'Veldstraat', postcode: '1648', country: 'LU' }]); // no name, no email
   assert.deepStrictEqual(users.an.settings.homes[0], { ...HOME, lat: 50.8467, lon: 4.3525, exact: true }); // coordinates of the browser are ignored
+  assert.ok(!('suggestions' in users.an.settings.homes[1]), 'suggestions are not saved');
   assert.strictEqual((await put([{ ...HOME, name: 'Huis' }])).status, 200);
   assert.strictEqual(saw.finds.length, 3); // a new name is not a new address
   const before = users.an.settings, unknown = await put([{ ...HOME, name: 'Huis' }, { ...HOME, street: 'Nergens' }]);

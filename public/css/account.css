@@ -36,6 +36,9 @@ h1 + .auth-go { margin-top: var(--s24); }
 .place-top .btn { width: 44px; min-height: 44px; }
 .place-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s8); }
 .place-note { color: var(--warn); }
+.place-options { display: flex; flex-wrap: wrap; gap: var(--s8); }
+.place-options:empty { display: none; }
+.place-options .btn { min-height: 44px; }
 
 /* Telegram instructions */
 .tg { margin-top: var(--s16); }

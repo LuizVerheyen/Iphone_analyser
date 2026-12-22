@@ -59,7 +59,19 @@ test('ways to write a street', async () => {
   const hit = async (typed, theirs) => (await fake([street(theirs, '9000', 'BE', 4, 52)], []).find({ ...VELD, street: typed }))?.exact ?? null;
   for (const [typed, theirs] of [['nieuwstraat', 'Rue Neuve - Nieuwstraat'], ['Rue Neuve', 'Rue Neuve - Nieuwstraat'], ["rue de l'eglise", 'Rue de l’Église'], ['Hauptstr.', 'Hauptstraße'], ['Hauptstrasse', 'Hauptstraße'], ['Jean Jaurès - Laan', 'Jean Jaurès-laan']])
     assert.strictEqual(await hit(typed, theirs), true, typed);
-  for (const [typed, theirs] of [['Nieuwstraat', 'Rue du Lion - Leeuwstraat'], ['Veld', 'Veldstraat'], ['Veldstraat', undefined]]) assert.strictEqual(await hit(typed, theirs), null, typed);
+  for (const [typed, theirs] of [['Nieuwstraat', 'Rue du Lion - Leeuwstraat'], ['Veld', 'Veldstraat'], ['Veldstraat', undefined]]) assert.notStrictEqual(await hit(typed, theirs), true, typed);
+});
+
+test('a street that is not found: names there that look like it', async () => {
+  const ask = async (typed, ...theirs) => fake([GENT, ...theirs.map(n => street(n, '9000', 'BE', 4, 52))]).find({ ...VELD, street: typed });
+  assert.deepStrictEqual(await ask('Veltstaat', 'Geitstraat', 'Veldstraat', 'Veldstraat', 'Willem Tellstraat'), { lat: 51.066, lon: 3.725, exact: false, suggestions: ['Veldstraat'] });
+  assert.deepStrictEqual((await ask('Niewstraat', 'Rue Neuve - Nieuwstraat')).suggestions, ['Nieuwstraat']);
+  assert.deepStrictEqual((await ask('Veld', 'Veldstraat', 'Veldwijk')).suggestions, ['Veldwijk', 'Veldstraat']);
+  assert.strictEqual((await ask('Veldstraat', 'Veldstraat', 'Weldstraat')).suggestions, undefined, 'nothing to ask when it is right');
+  assert.ok(!('suggestions' in await ask('Kerkplein', 'Veldstraat', undefined)));
+  const elsewhere = await fake([street('Veldstraat', '9050', 'BE', 4, 52)], [GENT]).find({ ...VELD, street: 'Veltstraat' });
+  assert.ok(!('suggestions' in elsewhere), 'only streets in this postcode');
+  assert.deepStrictEqual(await fake([street('Veldstraat', '9000', 'BE', 4, 52)], []).find({ ...VELD, street: 'Veltstraat' }), { lat: 52, lon: 4, exact: false, suggestions: ['Veldstraat'] });
 });
 
 test('unknown is null and is remembered, no answer is an error and is not', async t => {

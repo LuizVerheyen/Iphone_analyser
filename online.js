@@ -164,14 +164,15 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, mess
   async function locate(homes, user) {
     const known = homes.map(h => user.settings.homes.find(o => o.street === h.street && o.postcode === h.postcode && o.country === h.country));
     const undo = known.includes(undefined) && lookups(user.id);
-    const found = [];
+    const found = [], suggestions = [];
     for (const [i, home] of homes.entries()) {
       const { street, postcode, country } = home;
       const spot = known[i] ?? await places.find({ street, postcode, country }).catch(e => { undo(); throw e; });
       if (!spot) throw fail(400, 'address', { home: i });
       found.push({ ...home, lat: spot.lat, lon: spot.lon, exact: spot.exact });
+      suggestions.push(spot.suggestions);
     }
-    return found;
+    return { found, suggestions };
   }
 
   const evaluate = ({ items, refs, parts }, { homes, minProfit }) => L.appraise(items, refs, parts,
@@ -243,8 +244,11 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, mess
     },
     'PUT /app/settings': async (req, res) => {
       const user = await member(req), settings = checkSettings(await readForm(req));
-      settings.homes = await locate(settings.homes, user);
-      return web.json(req, res, await me(req, await accounts.saveSettings(user, settings)));
+      const { found, suggestions } = await locate(settings.homes, user);
+      settings.homes = found;
+      const answer = await me(req, await accounts.saveSettings(user, settings));
+      answer.user.settings.homes.forEach((h, i) => { h.suggestions = suggestions[i]; }); // only in this answer, never saved
+      return web.json(req, res, answer);
     },
     'POST /app/telegram': async (req, res) => {
       const user = await member(req), { token } = await readForm(req);

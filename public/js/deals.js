@@ -1,6 +1,6 @@
 // Deals view: header with counters, explanation and the card grid.
 import { data, state, selectors } from './state.js';
-import { esc, httpsUrl, photoImg, eur, eurSigned, plural, today, dayLabel, PART, modelName, storage, askingPrice, bestRide } from './format.js';
+import { esc, httpsUrl, photoImg, eur, eurSigned, plural, today, dayLabel, PART, modelName, storage, askingPrice } from './format.js';
 import { icon, mapHref, node, photoFallback, setText, skeleton, wide } from './ui.js';
 import { appear, spring, stagger, stop, countUp, reduced } from './anim.js';
 import { noResults } from './filters.js';
@@ -86,14 +86,22 @@ function renderHelp() {
     ['Bied max en biedkans', 'Bij "bieden vanaf" weet je de eindprijs niet, dus tonen we geen winst. Bied niet meer dan dit bedrag. Een biedkans is een startbod dat er nog onder ligt.'],
     ['Defect gegokt', 'De advertentie zegt niet wat er kapot is, dus we rekenen met een scherm.'],
     ['Verdacht goedkoop', 'Werkend toestel onder de helft van de verkoopwaarde: oplichting, namaak of lokbod?'],
-    ['Rijtijd', 'Een schatting op basis van de afstand in vogelvlucht, vanaf het dichtste adres.'],
+    ['Rijtijd', 'Een schatting op basis van de afstand in vogelvlucht, vanaf elk van je adressen. Het dichtste staat bovenaan.'],
   ].map(([term, text]) => `<div><dt>${term}</dt><dd>${esc(text)}</dd></div>`).join('');
   if (html !== helpHtml) $('help').innerHTML = helpHtml = html;
 }
 
+// One row for each home, the closest first.
+function rideRows({ rides }) {
+  const known = Object.entries(rides).filter(([, r]) => r).sort(([, a], [, b]) => a.min - b.min);
+  const row = html => `<span>${icon('car', 'i--sm')}${html}</span>`;
+  if (!known.length) return Object.keys(rides).length ? row('Rijtijd onbekend') : '';
+  return known.map(([home, r]) => row(`<span>${r.min} min · ${r.km} km <span class="muted">vanaf ${esc(home)}</span></span>`)).join('');
+}
+
 // The card as four blocks (photo, flags, text, actions), so a changed price does not reload the photo.
 function parts(l) {
-  const d = l.damage, bid = isBid(l), ride = bestRide(l), url = httpsUrl(l.url);
+  const d = l.damage, bid = isBid(l), url = httpsUrl(l.url);
   const flags = [l.deal && 'Goede deal', l.bidChance && 'Biedkans', Date.now() - Date.parse(l.firstSeen) < 864e5 && 'Nieuw'].filter(Boolean);
   const amount = bid ? maxLabel(l) : eurSigned(l.profit);
   const tone = bid || !l.profit ? '' : l.profit > 0 ? 'profit' : 'bad';
@@ -107,7 +115,7 @@ function parts(l) {
      ${l.model ? '' : `<p class="deal-title muted">${esc(l.title)}</p>`}
      <p class="deal-price num"><span><span class="sr">Vraagprijs: </span>${askingPrice(l)}</span>${icon('arrow-right', 'i--sm')}<span class="muted"><span class="sr">Verkoop: </span>${l.sellPrice == null ? 'verkoop onbekend' : eur(l.sellPrice)}</span></p>
      <div class="deal-tags">${tags}</div>
-     <div class="deal-meta num">${!Object.keys(l.rides).length ? '' : `<span>${icon('car', 'i--sm')}${ride ? `<span>${ride.min} min · ${ride.km} km <span class="muted">vanaf ${esc(ride.home)}</span></span>` : 'Rijtijd onbekend'}</span>`}
+     <div class="deal-meta num">${rideRows(l)}
        <span class="muted">${icon('pin', 'i--sm')}<span>${esc(l.city || 'Plaats onbekend')} · ${dayLabel(l.posted)}</span></span></div>`,
     (url ? `<a class="btn btn--icon" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Open advertentie" data-tip="Open advertentie">${icon('external')}</a>` : '')
     + (l.lat && l.lon ? `<a class="btn btn--icon" href="${mapHref(l.id)}" aria-label="Toon op kaart" data-tip="Toon op kaart">${icon('map')}</a>` : ''),

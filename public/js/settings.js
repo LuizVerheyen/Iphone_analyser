@@ -32,7 +32,7 @@ export function homesEditor() {
   let sent = []; // the row of each home in the last read(): empty rows are left out, so the numbers can differ
   const input = (row, key) => row.querySelector(`[data-key="${key}"]`);
 
-  function addRow({ name = '', street = '', postcode = '', country = 'BE', exact } = {}) {
+  function addRow({ name = '', street = '', postcode = '', country = 'BE', exact, suggestions = [] } = {}) {
     const n = ++uid;
     const text = (key, label, value, attrs, hint = '') => `<div class="field"><label class="field-label" for="${key}${n}">${label}</label>
       <div class="field-box"><input id="${key}${n}" data-key="${key}" value="${esc(value)}" ${attrs} aria-describedby="${hint && `hint${n} `}error${n}"></div>${hint && `<p class="auth-small" id="hint${n}">${hint}</p>`}</div>`;
@@ -42,7 +42,8 @@ export function homesEditor() {
       ${text('street', 'Straat', street, 'maxlength="80" autocomplete="off"', 'Zonder huisnummer')}
       <div class="place-pair">${text('postcode', 'Postcode', postcode, 'maxlength="10" autocomplete="postal-code" autocapitalize="characters"')}
         <div class="field"><label class="field-label" for="country${n}">Land</label><div class="field-box"><select id="country${n}" data-key="country">${COUNTRIES.map(([code, label]) => `<option value="${code}" ${code === country ? 'selected' : ''}>${label}</option>`).join('')}</select>${icon('chevron-down', 'i--sm field-caret')}</div></div></div>
-      <p class="place-note" role="status">${exact === false ? 'Straat niet gevonden. We rekenen vanaf het midden van je postcode.' : ''}</p>
+      <p class="place-note" role="status">${exact === false ? 'Straat niet gevonden. We rekenen vanaf het midden van je postcode.' : ''}${suggestions.length ? ' Bedoelde je:' : ''}</p>
+      <div class="place-options">${suggestions.map(s => `<button type="button" class="btn" data-street="${esc(s)}">${esc(s)}</button>`).join('')}</div>
       <p class="place-error bad" id="error${n}" role="alert"></p></div>`);
     list.append(row);
     count();
@@ -64,6 +65,11 @@ export function homesEditor() {
   }
   add.onclick = () => input(addRow(), 'name').focus();
   list.onclick = e => {
+    const pick = e.target.closest('[data-street]');
+    if (pick) {
+      input(pick.closest('.place'), 'street').value = pick.dataset.street;
+      return el.closest('form').requestSubmit(); // saves it, which looks the street up again
+    }
     const row = e.target.closest('[data-remove]')?.closest('.place');
     if (!row) return;
     const next = row.nextElementSibling ?? row.previousElementSibling;
@@ -71,7 +77,11 @@ export function homesEditor() {
     count();
     (next?.querySelector('[data-remove]') ?? add).focus();
   };
-  list.addEventListener('input', e => setText(e.target.closest('.place').querySelector('.place-note'), '')); // it was about the old address
+  list.addEventListener('input', e => { // both were about the old address
+    const row = e.target.closest('.place');
+    setText(row.querySelector('.place-note'), '');
+    row.querySelector('.place-options').replaceChildren();
+  });
 
   return {
     el,

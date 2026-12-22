@@ -165,6 +165,7 @@ It asks Photon (`GEOCODER_URL`, default `https://photon.komoot.io`, `/structured
 A result only counts when its country and postcode match. Called when a user saves a new or changed home, never while typing; one request at a time and at most 1 per second for the whole site, answers cached in memory (bounded), 10 s timeout.
 Only street, postcode and country are sent: no name, email or house number. Never log an address.
 `PUT /app/settings` answers 400 `{ error: "address", home: <index> }` for an unknown address and 503 `{ error: "geocoder" }` when the service does not answer; nothing is saved then. Unchanged homes keep their coordinates without a new request.
+A street that is not found gives `suggestions` with `exact: false`: at most 3 street names in that postcode that look like it ("Bedoelde je"). They are in the answer to `PUT /app/settings` only, per home, and are never saved.
 `evaluate()` gets the homes with these coordinates.
 
 ## Telegram
