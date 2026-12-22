@@ -123,35 +123,47 @@ function ride(from, lat, lon) {
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
 
-// Enrich all stored listings with repair cost, sell price, profit and deal flag.
-function evaluate(listings, partsByModel) {
-  const items = listings.filter(l => !NOT_A_PHONE.test(l.title)).map(l => ({ ...l, ...parseModel(l.title), damage: detectDamage(l.title, l.description) }));
+// What an ad says, or null when it is not a phone for sale.
+const readAd = l => NOT_A_PHONE.test(l.title) ? null : { ...l, ...parseModel(l.title), damage: detectDamage(l.title, l.description) };
+
+// The asking prices each ad is compared with: { price, n } per item, or null. With readAd() this is nearly all the work
+// and the same for every user, so online/snapshot.js does it once per snapshot.
+function references(items) {
   // Resale value = median asking price of working phones of the same model (+storage when enough samples).
   const pool = {};
   for (const l of items) if (l.model && !l.damage.broken && l.price >= 50) {
     (pool[l.model] ||= []).push(l.price);
     (pool[l.model + '|' + l.storage] ||= []).push(l.price);
   }
-  return items.map(l => {
-    const exact = pool[l.model + '|' + l.storage], any = pool[l.model];
-    const ref = exact && exact.length >= 3 ? exact : any && any.length >= 3 ? any : null;
-    const sellPrice = ref ? Math.round(median(ref) * CONFIG.sellFactor) : null;
+  for (const k in pool) pool[k] = pool[k].length >= 3 ? { price: median(pool[k]), n: pool[k].length } : null;
+  return items.map(l => pool[l.model + '|' + l.storage] || pool[l.model] || null);
+}
+
+// Enrich the ads with repair cost, sell price, profit and deal flag. cfg: { homes, minProfit, sellFactor }.
+function appraise(items, refs, partsByModel, cfg) {
+  return items.map((l, i) => {
+    const ref = refs[i];
+    const sellPrice = ref ? Math.round(ref.price * cfg.sellFactor) : null;
     const parts = partsByModel[l.model ? partsSlug(l.model) : ''] || null;
     const costs = l.damage.parts.map(p => parts ? parts[p] : null);
     const repairCost = costs.includes(null) ? null : Math.round(costs.reduce((a, b) => a + b, 0));
     const bid = l.priceType === 'MIN_BID'; // a starting bid is not what you will pay: no profit, never "cheap"
     const suspicious = !bid && !l.damage.broken && sellPrice != null && l.price > 0 && l.price < sellPrice * 0.5;
     const risky = l.damage.faceId || l.damage.locked || suspicious;
-    const goodBuy = sellPrice != null && repairCost != null && !risky ? Math.max(0, sellPrice - repairCost - CONFIG.minProfit) : null;
+    const goodBuy = sellPrice != null && repairCost != null && !risky ? Math.max(0, sellPrice - repairCost - cfg.minProfit) : null;
     const profit = !bid && sellPrice != null && repairCost != null && l.price > 0 && !l.damage.locked ? sellPrice - repairCost - l.price : null;
     const within = goodBuy != null && l.price > 0 && l.price <= goodBuy;
     return {
-      ...l, modelLabel: modelLabel(l.model), sellPrice, sellBasis: ref ? ref.length : 0, repairCost,
+      ...l, modelLabel: modelLabel(l.model), sellPrice, sellBasis: ref ? ref.n : 0, repairCost,
       repairParts: l.damage.parts.map((p, i) => ({ part: p, cost: costs[i] })), goodBuy, profit,
       suspicious, deal: !bid && within, bidChance: bid && within,
-      rides: Object.fromEntries(Object.entries(CONFIG.homes).map(([k, h]) => [k, ride(h, l.lat, l.lon)])),
+      rides: Object.fromEntries(Object.entries(cfg.homes).map(([k, h]) => [k, ride(h, l.lat, l.lon)])),
     };
   });
+}
+function evaluate(listings, partsByModel, cfg = CONFIG) {
+  const items = listings.map(readAd).filter(Boolean);
+  return appraise(items, references(items), partsByModel, cfg);
 }
 
 // Ads that are not a phone for sale: wanted ads, buyers, accessories, loose parts, fakes.
@@ -160,4 +172,4 @@ const NOT_A_PHONE = /\b(gezocht|zoek|zoekt|opzoek|op zoek|recherche|cherche|want
 // Deals worth an instant message: enough profit and not reported before.
 const pickAlerts = (items, alerted, minProfit) => items.filter(l => l.deal && l.profit >= minProfit && !alerted[l.id]).sort((a, b) => b.profit - a.profit);
 
-module.exports = { pickAlerts, CONFIG, parseHomes, parseModel, partsSlug, detectDamage, pickParts, parsePartsHtml, parsePostDate, ride, evaluate, median };
+module.exports = { pickAlerts, CONFIG, parseHomes, parseModel, partsSlug, detectDamage, pickParts, parsePartsHtml, parsePostDate, ride, readAd, references, appraise, evaluate, median };

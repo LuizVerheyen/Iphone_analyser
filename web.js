@@ -1,5 +1,6 @@
 // HTTP side of the dashboard: API, static files and the checks that replace a login on the home network.
 // Everything it needs is passed in, so web.test.js runs it without database or scraper.
+// online.js, the version with accounts, uses the helpers exported at the bottom.
 const fs = require('fs/promises');
 const net = require('net');
 const os = require('os');
@@ -40,71 +41,86 @@ function fileFor(root, p) {
   return /^(\/[\w-][\w.-]*)+$/.test(p) ? path.join(root, 'public', p) : null;
 }
 
+const takesGzip = req => /\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/i.test(req.headers['accept-encoding']);
+
+async function json(req, res, data, status = 200) {
+  let body = JSON.stringify(data);
+  const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
+  if (takesGzip(req)) {
+    body = await gzip(body); // in the thread pool: /app/data is a few MB
+    headers['Content-Encoding'] = 'gzip';
+  }
+  res.writeHead(status, headers).end(body);
+}
+
+// A GET that is not one of the app's own routes.
+async function serve(req, res, root, p) {
+  const file = fileFor(root, p);
+  if (!file) return res.writeHead(404).end();
+  try {
+    const stat = await fs.stat(file);
+    if (!stat.isFile()) return res.writeHead(404).end();
+    const etag = `"${stat.size}-${stat.mtimeMs}"`;
+    const headers = { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag };
+    if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end();
+    const body = await fs.readFile(file);
+    res.writeHead(200, headers).end(body);
+  } catch (e) {
+    if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
+    res.writeHead(404).end();
+  }
+}
+
+// Request address -> { url, p: decoded path }, or null when it is malformed.
+function address(req) {
+  try {
+    const url = new URL('http://x' + req.url);
+    decodeURIComponent(url.search);
+    return { url, p: decodeURIComponent(url.pathname) };
+  } catch { return null; }
+}
+
+// What the page gets. Only the names of the homes: their coordinates stay on the server.
+const answer = ({ config: { homes, minProfit, sellFactor, alertMinProfit }, ...data }) => ({ ...data, config: { homes: Object.keys(homes), minProfit, sellFactor, alertMinProfit } });
+
+// One failing request must not take the server down. An error with a status and a code is an answer, not a failure.
+const guard = handle => (req, res) => handle(req, res).catch(e => {
+  if (!e.status || e.status >= 500) console.error('request failed:', req.method, e.message);
+  if (res.headersSent) return res.end();
+  res.writeHead(e.status || 500, { 'Content-Type': 'application/json' }).end(JSON.stringify(e.status ? { error: e.code, home: e.home } : { error: 'server' }));
+});
+
 // getData() -> { lastScrape, running, config, listings }; history(id) -> [{ at, price, priceType }];
 // startScrape() -> false when a scrape is already running.
 module.exports = ({ getData, history, startScrape, root = __dirname }) => {
   let lastManual = -Infinity;
 
-  async function json(req, res, data) {
-    let body = JSON.stringify(data);
-    const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
-    if (/\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/i.test(req.headers['accept-encoding'])) {
-      body = await gzip(body); // in the thread pool: /api/data is a few MB
-      headers['Content-Encoding'] = 'gzip';
-    }
-    res.writeHead(200, headers).end(body);
-  }
-
-  async function serve(req, res, file) {
-    try {
-      const stat = await fs.stat(file);
-      if (!stat.isFile()) return res.writeHead(404).end();
-      const etag = `"${stat.size}-${stat.mtimeMs}"`;
-      const headers = { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag };
-      if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end();
-      const body = await fs.readFile(file);
-      res.writeHead(200, headers).end(body);
-    } catch (e) {
-      if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
-      res.writeHead(404).end();
-    }
-  }
-
   async function handle(req, res) {
     const host = (req.headers.host || '').toLowerCase();
     if (!allowedHost(host)) return res.writeHead(403).end();
 
-    let url, p;
-    try {
-      url = new URL('http://x' + req.url);
-      p = decodeURIComponent(url.pathname);
-      decodeURIComponent(url.search);
-    } catch { return res.writeHead(400).end(); }
+    const at = address(req);
+    if (!at) return res.writeHead(400).end();
+    const { url, p } = at;
 
     if (req.method === 'POST') {
       const { origin } = req.headers; // browsers always send it with a POST; another site must not start scrapes
       const scheme = isTailnet(host) ? 'https://' : 'http://'; // tailscale serve ends the HTTPS, so this server only sees http
       if (origin !== undefined && origin.toLowerCase() !== scheme + host) return res.writeHead(403).end();
-      if (p !== '/api/scrape') return res.writeHead(404).end();
+      if (p !== '/app/scrape') return res.writeHead(404).end();
       if (Date.now() - lastManual < COOLDOWN || startScrape() === false) return res.writeHead(429).end();
       lastManual = Date.now();
       return res.writeHead(202).end();
     }
+    if (p === '/app/settings') return res.writeHead(404).end(); // like the other account routes: online only
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
 
-    if (p === '/api/data') {
-      const { config: { homes, minProfit, sellFactor, alertMinProfit }, ...data } = getData();
-      // Only the names of the homes: their coordinates stay on this PC.
-      return json(req, res, { ...data, config: { homes: Object.keys(homes), minProfit, sellFactor, alertMinProfit } });
-    }
-    if (p === '/api/history') return json(req, res, history(url.searchParams.get('id')));
-    const file = fileFor(root, p);
-    return file ? serve(req, res, file) : res.writeHead(404).end();
+    if (p === '/app/me') return json(req, res, { mode: 'local' });
+    if (p === '/app/data') return json(req, res, answer(getData()));
+    if (p === '/app/history') return json(req, res, history(url.searchParams.get('id')));
+    return serve(req, res, root, p);
   }
 
-  return (req, res) => handle(req, res).catch(e => {
-    console.error('request failed:', req.method, e.message);
-    if (!res.headersSent) res.writeHead(500);
-    res.end();
-  });
+  return guard(handle);
 };
+Object.assign(module.exports, { address, answer, guard, json, serve, takesGzip });

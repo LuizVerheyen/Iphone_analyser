@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
+    "start:online": "node online.js",
     "test": "node --test",
     "daily": "node daily.js",
     "daily:dry": "node daily.js --dry"

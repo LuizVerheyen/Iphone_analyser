@@ -63,6 +63,21 @@ test('evaluate: profit and deal', () => {
   assert.ok(b.deal);
 });
 
+test('evaluate: every number, with the settings of one user', () => {
+  const ad = (id, price, more) => ({ id, title: 'iPhone 13 128GB', description: '', price, priceType: 'FIXED', lat: 51.209, lon: 3.224, ...more });
+  const listings = [ad('a', 400), ad('b', 421), ad('c', 440), ad('d', 460), ad('e', 100, { title: 'iPhone 13 256GB scherm en camera kapot' }), ad('f', 150), ad('g', 300, { title: 'Hoesje iPhone 13' }), ad('h', 0, { lat: 0, lon: 0 })];
+  const parts = { 'iphone-13': { screen: 25.4, battery: 12, backglass: null, port: 9, camera: 30.2 } };
+  const brief = cfg => L.evaluate(listings, parts, cfg).map(l => [l.id, l.sellPrice, l.sellBasis, l.repairCost, l.goodBuy, l.profit, l.suspicious, l.deal, l.rides]);
+  const ride = { Thuis: { km: 115, min: 104 } }, cfg = { homes: { Thuis: { lat: 50.8467, lon: 4.3525 } }, minProfit: 200, sellFactor: 0.9 };
+  assert.deepStrictEqual(brief(cfg), [ // median of 150, 400, 421, 440 and 460 = 421, x 0.9 = 379
+    ['a', 379, 5, 0, 179, -21, false, false, ride], ['b', 379, 5, 0, 179, -42, false, false, ride], ['c', 379, 5, 0, 179, -61, false, false, ride], ['d', 379, 5, 0, 179, -81, false, false, ride],
+    ['e', 379, 5, 56, 123, 223, false, true, ride], ['f', 379, 5, 0, null, 229, true, false, ride], ['h', 379, 5, 0, 179, null, false, false, { Thuis: null }],
+  ]);
+  const { homes, minProfit, sellFactor } = L.CONFIG;
+  assert.deepStrictEqual(brief(undefined), brief({ homes, minProfit, sellFactor })); // without settings: those of this PC
+  assert.deepStrictEqual(brief({ ...cfg, homes: {} })[0].at(-1), {});
+});
+
 test('evaluate: a starting bid is a chance, never a deal or a profit', () => {
   const working = [400, 420, 440].map((price, i) => ({ id: 'w' + i, title: 'iPhone 13 128GB', description: '', price, priceType: 'FIXED' }));
   const bid = (id, price) => ({ id, title: 'iPhone 13 128GB', description: '', price, priceType: 'MIN_BID' });

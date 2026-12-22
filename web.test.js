@@ -39,38 +39,49 @@ async function start(t, deps = {}) {
 }
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-test('GET /api/data: names of the homes, never their coordinates', async t => {
+test('GET /app/data: names of the homes, never their coordinates', async t => {
   const get = await start(t);
-  const res = await get('/api/data');
+  const res = await get('/app/data');
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.headers['content-type'], 'application/json');
   assert.deepStrictEqual(JSON.parse(res.body), { ...DATA, config: { homes: ['Gent', 'Thuis'], minProfit: 60, sellFactor: 0.9, alertMinProfit: 100 } });
   assert.doesNotMatch(res.body, /51\.0543|3\.7174|50\.1234|4\.5678/);
 });
 
-test('GET /api/data: gzip only when the client accepts it', async t => {
+test('GET /app/data: gzip only when the client accepts it', async t => {
   const get = await start(t);
-  const plain = await get('/api/data');
+  const plain = await get('/app/data');
   assert.strictEqual(plain.headers['content-encoding'], undefined);
-  const zipped = await get('/api/data', { 'Accept-Encoding': 'gzip, deflate, br' });
+  const zipped = await get('/app/data', { 'Accept-Encoding': 'gzip, deflate, br' });
   assert.strictEqual(zipped.headers['content-encoding'], 'gzip');
   assert.strictEqual(zipped.headers.vary, 'Accept-Encoding');
   assert.strictEqual(zlib.gunzipSync(zipped.raw).toString(), plain.body);
-  assert.strictEqual((await get('/api/data', { 'Accept-Encoding': 'gzip;q=0, br' })).headers['content-encoding'], undefined);
+  assert.strictEqual((await get('/app/data', { 'Accept-Encoding': 'gzip;q=0, br' })).headers['content-encoding'], undefined);
 });
 
-test('GET /api/history', async t => {
+test('GET /app/history', async t => {
   const get = await start(t);
-  assert.deepStrictEqual(JSON.parse((await get('/api/history?id=m1')).body), HISTORY.m1);
-  assert.strictEqual((await get('/api/history?id=nope')).body, '[]');
-  assert.strictEqual((await get('/api/history')).body, '[]');
+  assert.deepStrictEqual(JSON.parse((await get('/app/history?id=m1')).body), HISTORY.m1);
+  assert.strictEqual((await get('/app/history?id=nope')).body, '[]');
+  assert.strictEqual((await get('/app/history')).body, '[]');
 });
 
-test('POST /api/scrape: cooldown, and refused while a scrape runs', async t => {
+test('GET /app/me tells the page it needs no login; the routes for accounts and the old /api do not exist here', async t => {
+  let started = 0;
+  const get = await start(t, { startScrape: () => { started++; } });
+  assert.deepStrictEqual(JSON.parse((await get('/app/me')).body), { mode: 'local' });
+  for (const [method, url] of [['POST', '/app/signup'], ['POST', '/app/login'], ['POST', '/app/logout'], ['POST', '/app/forgot'], ['POST', '/app/reset'], ['POST', '/app/sync'], ['PUT', '/app/settings'],
+    ['GET', '/api/data'], ['GET', '/api/history?id=m1'], ['POST', '/api/scrape']]) {
+    assert.strictEqual((await get(url, { method })).status, 404, url);
+  }
+  assert.strictEqual(started, 0);
+});
+
+test('POST /app/scrape: cooldown, and refused while a scrape runs', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   let started = 0, running = true;
   const get = await start(t, { startScrape: () => { if (running) return false; started++; } });
-  const post = async () => (await get('/api/scrape', { method: 'POST' })).status;
+  const post = async () => (await get('/app/scrape', { method: 'POST' })).status;
   assert.strictEqual(await post(), 429); // running
   running = false;
   assert.strictEqual(await post(), 202); // a refused one starts no cooldown
@@ -79,7 +90,7 @@ test('POST /api/scrape: cooldown, and refused while a scrape runs', async t => {
   t.mock.timers.tick(1);
   assert.strictEqual(await post(), 202);
   assert.strictEqual(started, 2);
-  assert.strictEqual((await get('/api/scrape')).status, 404); // GET never starts one
+  assert.strictEqual((await get('/app/scrape')).status, 404); // GET never starts one
   assert.strictEqual(started, 2);
 });
 
@@ -118,13 +129,13 @@ test('nothing outside the served places leaks', async t => {
     const res = await get(url);
     assert.deepStrictEqual([res.status, res.body], [404, ''], url);
   }
-  for (const url of ['/%zz', '/%', '/%E0%A4%A', '/api/history?id=%zz']) assert.strictEqual((await get(url)).status, 400, url);
+  for (const url of ['/%zz', '/%', '/%E0%A4%A', '/app/history?id=%zz']) assert.strictEqual((await get(url)).status, 400, url);
 });
 
 test('an error answers 500 and the server keeps running', async t => {
   t.mock.method(console, 'error', () => {});
   const get = await start(t, { getData: () => { throw new Error('boom'); } });
-  assert.strictEqual((await get('/api/data')).status, 500);
+  assert.strictEqual((await get('/app/data')).status, 500);
   const readFile = t.mock.method(require('fs/promises'), 'readFile', async () => { throw Object.assign(new Error('locked'), { code: 'EACCES' }); });
   assert.strictEqual((await get('/')).status, 500);
   readFile.mock.restore();
@@ -133,7 +144,7 @@ test('an error answers 500 and the server keeps running', async t => {
 
 test('Host header: only this PC and private addresses', async t => {
   const get = await start(t);
-  const status = async Host => (await get('/api/data', { Host })).status;
+  const status = async Host => (await get('/app/data', { Host })).status;
   const me = os.hostname();
   for (const h of ['localhost', 'LOCALHOST:3000', '127.0.0.1:3000', '[::1]:3000', '10.0.0.5', '172.16.0.1', '172.31.255.255', '192.168.1.20:3000', '[fd12::1]:3000', '[fe80::1]', me, me.toUpperCase() + ':3000', me + '.local:3000',
     me + '.tailabc123.ts.net', me + '.tailabc123.ts.net:443', me.toUpperCase() + '.TAILABC123.TS.NET']) {
@@ -144,13 +155,13 @@ test('Host header: only this PC and private addresses', async t => {
     assert.strictEqual(await status(h), 403, h);
   }
   assert.strictEqual((await get('/', { Host: 'evil.com' })).status, 403);
-  assert.strictEqual((await get('/api/scrape', { method: 'POST', Host: 'evil.com' })).status, 403);
+  assert.strictEqual((await get('/app/scrape', { method: 'POST', Host: 'evil.com' })).status, 403);
 });
 
 test('Origin header: another site cannot start a scrape', async t => {
   let started = 0;
   const get = await start(t, { startScrape: () => { started++; } });
-  const post = async Origin => (await get('/api/scrape', { method: 'POST', Host: '192.168.1.20:3000', Origin })).status;
+  const post = async Origin => (await get('/app/scrape', { method: 'POST', Host: '192.168.1.20:3000', Origin })).status;
   for (const o of ['http://evil.com', 'null', '', 'http://192.168.1.20', 'http://192.168.1.20:3001', 'http://192.168.1.20:3000.evil.com', 'https://192.168.1.20:3000']) assert.strictEqual(await post(o), 403, o);
   assert.strictEqual(started, 0);
   assert.strictEqual(await post('http://192.168.1.20:3000'), 202);
@@ -160,7 +171,7 @@ test('Origin header: another site cannot start a scrape', async t => {
 test('Origin header over tailscale serve: https, and only our own name', async t => {
   const get = await start(t);
   const Host = os.hostname().toLowerCase() + '.tailabc123.ts.net';
-  const post = async Origin => (await get('/api/scrape', { method: 'POST', Host, Origin })).status;
+  const post = async Origin => (await get('/app/scrape', { method: 'POST', Host, Origin })).status;
   for (const o of ['https://other.tailabc123.ts.net', 'https://evil.com', 'http://' + Host, 'https://' + Host + '.evil.com']) assert.strictEqual(await post(o), 403, o);
   assert.strictEqual(await post('https://' + Host), 202);
 });
