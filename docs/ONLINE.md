@@ -136,3 +136,65 @@ The user asked for a big green button: `--profit` with a text colour of at least
 After signing up without homes, the deals screen shows one line with a button: "Kies je vertrekpunt om de rijtijd te zien." Logging out clears data and saved filters.
 
 Online, the refresh button loads the data again instead of scraping, and the texts about "deze computer" and scraping change to match: "Bijgewerkt om" is the time of the PC's last scrape.
+
+---
+
+# Addition 2026-12-22: start-up steps, addresses and Telegram per user
+
+Asked by the user. **Where this differs from the text above, this wins.** New files, task 7: `online/places.js`, `online/telegram.js`, `online/places.test.js`, `online/telegram.test.js`.
+
+## What a user can set
+
+- `me` = `{ mode: "online", user: { email, settings, telegram } }`. `cities` disappears.
+- `settings` = `{ name, onboarded, homes: [{ name, street, postcode, country }], minProfit, alertMinProfit }`; default `{ name: "", onboarded: false, homes: [], minProfit: 60, alertMinProfit: 100 }`.
+  The server keeps `lat`, `lon` and `exact` with each home; the browser gets `exact` but never coordinates.
+- `telegram` = `{ state: "off" }`, `{ state: "waiting", bot, link }` or `{ state: "on", bot }`. The bot token and chat id never go to the browser.
+- Validation: name at most 40 characters; 0 to 5 homes, home name 1-30 and unique; street 2-80 characters **without a house number** (a trailing number is refused with `housenumber`, but names such as "Plein 1940-1945" or "Rue du 11 Novembre" must pass);
+  postcode in the form of the country; country one of BE, NL, LU, FR, DE; `minProfit` and `alertMinProfit` whole numbers 0-2000.
+
+## Addresses
+
+`online/places.js` exports `places({ url, fetch })` -> `find({ street, postcode, country })` -> `{ lat, lon, exact }` or `null` when unknown.
+It asks Photon (`GEOCODER_URL`, default `https://photon.komoot.io`, `/structured`, own User-Agent `PhoneDeals/1.0`): street + postcode + country; without a street in that postcode, the postcode alone (`exact: false`).
+A result only counts when its country and postcode match. Called when a user saves a new or changed home, never while typing; one request at a time and at most 1 per second for the whole site, answers cached in memory (bounded), 10 s timeout.
+Only street, postcode and country are sent: no name, email or house number. Never log an address.
+`PUT /app/settings` answers 400 `{ error: "address", home: <index> }` for an unknown address and 503 `{ error: "geocoder" }` when the service does not answer; nothing is saved then. Unchanged homes keep their coordinates without a new request.
+`evaluate()` gets the homes with these coordinates.
+
+## Telegram
+
+Every user makes an own bot with @BotFather; our server sends them new deals through it.
+
+| Route | Answer |
+|---|---|
+| `POST /app/telegram` `{ token }` | checks the form and `getMe`, stores the token and a random code; 200 `me` (`waiting`, `link` = `https://t.me/<bot>?start=<code>`); 400 `token`; 503 `telegram` |
+| `POST /app/telegram/check` | reads `getUpdates`, accepts only a private chat that sent `/start <code>`, stores the chat id, sends "PhoneDeals is gekoppeld. Nieuwe deals komen hier binnen."; 200 `me` (`on`); 400 `start` when it is not there yet; 400 `webhook` when the bot is in use elsewhere |
+| `DELETE /app/telegram` | forgets token, chat id and code; 200 `me` |
+
+`online/telegram.js` exports `telegram({ superuser, fetch })` -> `{ connect(user, token), check(user), disconnect(user), status(user), alert(users) }`.
+- Storage: collection `telegram` in PocketBase, every rule `null`, one record per user (relation, deleted with the user): `token` (hidden field), `chat`, `code`, `alerted` (json). `setup.js` creates it (task 1).
+- Alerts: after each accepted sync, outside the request and one run at a time, `online.js` evaluates per connected user and calls the sender. Same rules as `sendAlerts()` in `daily.js`: `pickAlerts` with the user's `alertMinProfit`,
+  ads still online only, the first run after connecting only remembers what is already online, at most 5 deals per message, marked as reported only after a successful send, `alerted` pruned to ads still in the snapshot.
+  A bot that was blocked or whose token was revoked (401/403) goes back to `off`; a 429 is respected. One user's failure never stops the others.
+- The message is the one from `daily.js`: move `message()` into a small shared module instead of copying it; `daily.js` keeps its exact output.
+- The token is part of the Telegram URL: never log a URL or a raw fetch error.
+- The user's own local bot and `daily.js` are not touched. There is no daily summary online.
+
+## Screens
+
+After signing up (and at every login while `onboarded` is false) a full-screen series of steps opens, in the style of the login screens, with "Stap 1 van 3", "Terug", and on every step a way to skip. The app loads behind it.
+
+1. **Hoe heet je?** Name. Optional.
+2. **Waar vertrek je?** "Zo berekenen we de afstand en rijtijd tot elke deal. Je kan tot 5 plaatsen toevoegen, of dit overslaan." Per place: Naam ("Thuis"), Straat (without number: "Zonder huisnummer"), Postcode, Land (select, default België). "Nog een plaats toevoegen", remove.
+   Small print: "We zoeken je straat op via Photon (OpenStreetMap). Je naam en e-mailadres sturen we niet mee."
+   After saving with `exact: false`: "Straat niet gevonden. We rekenen vanaf het midden van je postcode."
+3. **Wil je meldingen via Telegram?** "Ja, stel in" or "Nu niet". Then one instruction at a time:
+   1. "Open Telegram en zoek **@BotFather** (met het blauwe vinkje)." Button "Open BotFather" (`https://t.me/BotFather`).
+   2. "Stuur `/newbot`. Kies een naam, bijvoorbeeld Mijn PhoneDeals. Kies daarna een gebruikersnaam die eindigt op `bot`."
+   3. "BotFather stuurt je een code zoals `123456789:AAE...`. Kopieer die en plak ze hier." Field, "Controleer". Warning: "Deel deze code met niemand anders: wie ze heeft, kan je bot gebruiken."
+   4. "Open je bot en tik op Start." Button with `link`, then "Ik heb op Start getikt".
+   5. "Gelukt! Je krijgt een bericht bij elke nieuwe deal vanaf €100 winst."
+   Leaving to Telegram and coming back must not lose the step: `waiting` resumes at 4.
+
+The account sheet has the same parts (name, places, minimum profit, "Melding vanaf (€ winst)", Telegram on/off/set up) with the same components. This replaces "Vertrekpunten (name + city)" and the one-line hint on the deals screen.
+OpenStreetMap is credited next to the address fields.
