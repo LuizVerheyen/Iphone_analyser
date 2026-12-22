@@ -5,7 +5,6 @@ body[data-screen] > :is(.skip, .nav, .shell, #main) { display: none; }
 .auth-col { width: 100%; max-width: 360px; margin: auto; } /* auto margins: centred, and still reachable when the keyboard leaves less room */
 .auth-brand { display: grid; justify-items: center; gap: var(--s8); margin-bottom: var(--s32); font-size: var(--fs-20); font-weight: 600; letter-spacing: -.02em; }
 .auth-brand svg { width: 64px; height: 64px; }
-.logo-phone { stroke: var(--text); } .logo-gap { stroke: var(--bg); } .logo-line:not(.logo-gap), .logo-head { stroke: var(--profit); }
 .auth h1, .tg h2, .account h3 { font-size: var(--fs-20); outline: none; }
 .auth-step { margin-bottom: var(--s4); color: var(--text-2); font-size: var(--fs-13); }
 .auth-text { margin-top: var(--s8); color: var(--text-2); font-size: var(--fs-14); }

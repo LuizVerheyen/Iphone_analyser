@@ -136,7 +136,9 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
 .skip:focus { transform: none; }
 .shell { position: fixed; z-index: 20; display: flex; align-items: center; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
-.brand img { width: 28px; height: 28px; }
+.brand svg { flex: none; }
+.logo-phone { stroke: var(--text); } .logo-gap { stroke: var(--bg); } .logo-line:not(.logo-gap), .logo-head { stroke: var(--profit); }
+.brand .logo-gap { stroke: var(--surface); } /* the bar is lighter than the page */
 .status { display: flex; align-items: center; gap: var(--s8); color: var(--text-2); font-size: var(--fs-13); white-space: nowrap; }
 .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--text-2); }
 .dot[data-status="busy"] { background: var(--warn); animation: sk 1s infinite alternate; }
