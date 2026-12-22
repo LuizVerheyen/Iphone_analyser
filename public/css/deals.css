@@ -42,12 +42,13 @@
 .deal-meta .i { margin-top: 2px; color: var(--text-2); }
 
 .deal-actions { position: absolute; top: var(--s8); right: var(--s8); display: grid; gap: var(--s4); opacity: 0; transition: opacity var(--fast) var(--ease); }
-.deal-card:hover .deal-actions, .deal-card:focus-within .deal-actions { opacity: 1; }
+.deals-grid:not(.is-scrolling) .deal-card:hover .deal-actions, .deal-card:focus-within .deal-actions { opacity: 1; }
 @media (hover: none) { .deal-actions { opacity: 1; } }
 @media (hover: hover) {
-  .deal-card:not(:has(.sk)):hover { translate: 0 -2px; box-shadow: var(--shadow-raised); }
-  [data-theme="dark"] .deal-card:hover { background: var(--raised); }
-  .deal-card:hover img { scale: 1.03; }
+  .deals-grid:not(.is-scrolling) .deal-card:not(:has(.sk)):hover { translate: 0 -2px; box-shadow: var(--shadow-raised); }
+  [data-theme="dark"] .deals-grid:not(.is-scrolling) .deal-card:hover { background: var(--raised); }
+  .is-scrolling .deal-actions { pointer-events: none; } /* invisible then, but its buttons would still react */
+  .deals-grid:not(.is-scrolling) .deal-card:hover img { scale: 1.03; }
 }
 .deal-sk { height: 16px; border-radius: 4px; }
 .deal-sk--big { width: 50%; height: 34px; }

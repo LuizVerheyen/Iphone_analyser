@@ -1,6 +1,6 @@
 // DOM primitives shared by the shell and the views.
 import { esc } from './format.js';
-import { spring, stop, reduced } from './anim.js';
+import { appear, spring, stop, reduced } from './anim.js';
 
 const $ = id => document.getElementById(id);
 export function node(html) {
@@ -8,9 +8,20 @@ export function node(html) {
   t.innerHTML = html.trim();
   return t.content.firstElementChild;
 }
+export const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 export const icon = (name, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 // Screen readers hear state changes only, so the same text is never repeated.
 export function announce(text) { if ($('announce').textContent !== text) $('announce').textContent = text; }
+
+// Photos made with photoImg(): first back to the small one, then to the phone icon behind it.
+export const photoFallback = host => host.addEventListener('error', e => {
+  if (!e.target.matches('img')) return;
+  if (e.target.srcset) e.target.removeAttribute('srcset'); else e.target.remove();
+}, true);
+
+export const wide = matchMedia('(min-width: 1024px)');
+// "Toon op kaart" also opens the panel (?ad=), except below 1024px: there it is a sheet that would cover the map.
+export const mapHref = id => `#/kaart?${wide.matches ? 'ad' : 'toon'}=${encodeURIComponent(id)}`;
 
 // Skeleton, empty and error state. title and text are escaped; button.attr is written by us, never by an ad.
 export const skeleton = (cls = '', n = 1) => `<div class="sk ${cls}" aria-hidden="true"></div>`.repeat(n);
@@ -69,6 +80,7 @@ function showTip(target) {
   document.body.append(tip);
   tip.showPopover();
   placeTip();
+  appear(tip);
 }
 function placeTip() {
   const r = tipFor.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
@@ -114,6 +126,7 @@ export function toast(text, { action, sticky = false } = {}) {
   button.textContent = action?.label ?? '';
   button.onclick = () => { hideToast(); action.run(); };
   toastEl.showPopover();
+  appear(toastEl, 8);
   announce(text);
   if (!sticky) toastTimer = setTimeout(hideToast, 6000);
 }
@@ -122,7 +135,6 @@ export function toast(text, { action, sticky = false } = {}) {
 //   half: opens at half height and drags up to full. modal: false = no scrim and no focus trap while it is a side panel.
 //   onClose runs as soon as closing starts, however it was closed; onClosed once the sheet is gone.
 export function createSheet({ title = '', side = false, half = false, modal = true, onClose, onClosed } = {}) {
-  const wide = matchMedia('(min-width: 1024px)');
   const id = `sheet${++uid}`;
   const el = node(`<dialog class="sheet ${side ? 'sheet--side' : ''}" aria-labelledby="${id}">
     <div class="sheet-scrim"></div>
@@ -233,6 +245,6 @@ export function createSheet({ title = '', side = false, half = false, modal = tr
   return {
     el, body: el.querySelector('.sheet-body'), foot: el.querySelector('.sheet-foot'), open, close,
     get isOpen() { return el.open && !closing; },
-    setTitle(text) { el.querySelector('.sheet-title').textContent = text; },
+    setTitle(text) { setText(el.querySelector('.sheet-title'), text); },
   };
 }

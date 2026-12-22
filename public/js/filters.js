@@ -2,12 +2,11 @@
 // so an update never closes an open select or throws away what is being typed.
 import { state, data, setFilter, clearFilters, selectors, TABS, SORTS, RIDES } from './state.js';
 import { esc, eur, dayLabel, plural } from './format.js';
-import { node, icon, segmented, createSheet, emptyState } from './ui.js';
+import { node, icon, segmented, setText, createSheet, emptyState } from './ui.js';
 import { themeControl } from './theme.js';
 
 const optionsHtml = list => list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
 const select = (key, label, name, list) => node(`<label class="field field--${key}"><span class="field-label">${label}</span><span class="field-box">${icon(name, 'i--sm')}<select data-filter="${key}">${optionsHtml(list)}</select>${icon('chevron-down', 'i--sm field-caret')}</span></label>`);
-const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 let tabs, controls, fields, search, sort, button, foot, sheet, typing = null;
 
@@ -33,7 +32,7 @@ export function mountFilters(root) {
     typing = setTimeout(() => { typing = null; setFilter({ q: controls.q.value }); }, 200);
   });
   button.onclick = openFilterSheet;
-  matchMedia('(min-width: 641px)').addEventListener('change', () => sheet?.close());
+  matchMedia('(width < 641px), (height < 500px) and (orientation: landscape)').addEventListener('change', () => sheet?.close());
   updateFilters();
 }
 

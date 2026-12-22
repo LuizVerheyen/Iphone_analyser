@@ -1,7 +1,7 @@
 // Analytics view. Nodes are made once in mount() and patched after that, so focus, open tables and scroll survive an update.
 import { state, data, selectors, setFilter, TABS } from './state.js';
 import { esc, eur, eurSigned, num, plural, dayLabel, isoDay, modelName, storage } from './format.js';
-import { icon, node, skeleton, toast } from './ui.js';
+import { icon, mapHref, node, setText, skeleton, toast } from './ui.js';
 import { spring, countUp } from './anim.js';
 import { noResults, activeFilters } from './filters.js';
 
@@ -44,7 +44,6 @@ const shortDay = day => new Date(day).toLocaleDateString('nl-BE', { day: 'numeri
 const priced = l => l.model && !l.damage.broken && l.price >= MIN_PRICE && l.priceType !== 'MIN_BID' && l.priceType !== 'FAST_BID';
 
 /* DOM helpers */
-const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const setHtml = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
 // The tooltip repeats the name of the mark, so the empty aria-describedby keeps it from being read twice.
 function label(el, text) {
@@ -100,7 +99,7 @@ function table(part, head, rows) {
 }
 // Shows the chart, or one sentence when there is nothing honest to draw.
 function message(part, text) {
-  part.message.hidden = !text;
+  part.message.hidden = !text && part !== parts.trend; // the trend always has a line of its own there
   part.content.hidden = !!text;
   if (part.toggle) part.toggle.hidden = !!text;
   if (text) setText(part.message, text);
@@ -304,12 +303,17 @@ function renderTrend() {
   weeks.forEach((w, i) => label(points.children[i], `${name(w)}: ${w.value == null ? `${ads(w.n)}, te weinig voor een mediaan` : `mediaan ${eur(w.value)}, n = ${num(w.n)}`}`));
   setHtml(part.x, weeks.map((w, i) => (weeks.length - 1 - i) % Math.ceil(weeks.length / 5) === 0 ? `<span style="left:${x(i)}%">${shortDay(w.week)}</span>` : '').join(''));
   setText(part.message, lo > 0 ? `De as begint bij ${eur(lo)}. Weken met minder dan ${MIN_ADS} advertenties blijven leeg.` : `Weken met minder dan ${MIN_ADS} advertenties blijven leeg.`);
-  part.message.hidden = false;
   table(part, ['Week', 'Mediaan vraagprijs', 'Advertenties'], weeks.map(w => [name(w), w.value == null ? 'te weinig' : eur(w.value), num(w.n)]).reverse());
 }
 
 function renderRegion(list, deals) {
-  const part = parts.region, cities = new Map();
+  const part = parts.region, perCity = {};
+  for (const l of deals) { const city = l.city?.trim(); if (city) perCity[city] = (perCity[city] ?? 0) + 1; }
+  const unit = Object.values(perCity).some(n => n > 1) ? 'deals' : 'ads'; // one deal per city ranks nothing
+  // The same goes for a tab with only good deals, so there the count is over every tab.
+  const wider = unit === 'ads' && state.view === 'deals';
+  if (wider) list = selectors.tab('all').filter(l => !state.day || l.posted === state.day);
+  const cities = new Map();
   for (const l of list) {
     const city = l.city?.trim();
     if (!city) continue;
@@ -318,17 +322,20 @@ function renderRegion(list, deals) {
     if (l.deal) c.deals++;
     if (!c.best || rank(l) > rank(c.best)) c.best = l;
   }
-  const unit = deals.length ? 'deals' : 'ads', count = n => unit === 'deals' ? plural(n, 'goede deal', 'goede deals') : ads(n);
+  const count = n => unit === 'deals' ? plural(n, 'goede deal', 'goede deals') : ads(n);
   const rows = [...cities.values()].filter(c => c[unit]).sort((a, b) => b[unit] - a[unit] || b.ads - a.ads || a.key.localeCompare(b.key));
   const top = rows.slice(0, TOP_CITIES), n = rows.reduce((s, c) => s + c[unit], 0);
+  const title = unit === 'deals' ? 'Plaatsen met de meeste goede deals' : 'Plaatsen met de meeste advertenties';
+  setText(part.el.querySelector('h2'), title);
+  for (const el of [part.toggle, part.table]) el.setAttribute('aria-label', `Tabel: ${title}`);
   setText(part.note, `n = ${count(n)} in ${plural(rows.length, 'plaats', 'plaatsen')}${rows.length > TOP_CITIES ? `; dit zijn er ${TOP_CITIES}, bij gelijke stand eerst de plaats met de meeste advertenties` : ''}.${
-    unit === 'ads' ? ' Er zijn geen goede deals, dus dit telt alle advertenties.' : ''} Een plaats opent haar beste advertentie op de kaart.`);
+    unit === 'ads' ? ` Geen enkele plaats heeft twee goede deals, dus dit telt ${wider ? 'alle advertenties met je filters, uit alle tabs' : 'alle advertenties in deze selectie'}.` : ''} Een plaats opent haar beste advertentie op de kaart.`);
   message(part, top.length ? '' : 'Geen van deze advertenties vermeldt een plaats.');
   if (!top.length) return;
   const { ticks, at } = scale(0, top[0][unit]);
   part.el.classList.toggle('st-neutral', unit === 'ads');
   keyed(part.el.querySelector('.st-cities'), top, () => node('<li><a><span class="st-city"></span><span class="st-track"><span class="st-bar"></span></span></a></li>'), (row, c) => {
-    const a = row.firstElementChild, href = `#/kaart?ad=${encodeURIComponent(c.best.id)}`;
+    const a = row.firstElementChild, href = mapHref(c.best.id);
     if (a.getAttribute('href') !== href) a.setAttribute('href', href);
     setText(a.firstElementChild, c.key);
     label(a, `${c.key}: ${count(c[unit])}${unit === 'deals' ? ` op ${ads(c.ads)} in deze selectie` : ''}. Toon ${c.best.deal ? 'de beste deal' : 'een advertentie'} op de kaart`);

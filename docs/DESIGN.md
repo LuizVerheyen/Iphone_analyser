@@ -77,10 +77,12 @@ Radius: 8 control, 12 inner, 16 card, 24 sheet, full for chips.
 | `--band-low` | #cf8300 | #eda51c |
 | `--band-good` | #08835b | #10b981 |
 | `--band-top` | #00b377 | #3df5b0 |
+| `--edge-zero` / `--edge-low` / `--edge-top` | #6b736e / #9a6100 / #00794f | not set |
 
 Text needs 4.5:1, controls 3:1, on the surface they sit on; adjust a value slightly if one fails and note it here.
+The light fills of band zero, low and top are below 3:1 (2.4 to 2.8 on the map), so single markers, legend dots and chart marks of those bands get a 1.5px `--edge-*` outline (4.3 to 4.9). Clusters do not. In dark the tokens are empty and every use has a fallback.
 Shadows (light): `0 1px 2px rgb(20 24 22/.05)`, raised `0 8px 24px -8px rgb(20 24 22/.14)`. Dark uses borders and lighter surfaces, shadow only under floating things.
-Motion tokens: fast 120 ms, base 220 ms, slow 360 ms; ease `cubic-bezier(.2,.8,.2,1)`; spring stiffness 420, damping 32; press = scale .97.
+Motion tokens: fast 120 ms, base 220 ms, slow 360 ms; ease `cubic-bezier(.2,.8,.2,1)`; spring stiffness 420, damping 32; press = scale .97, down in 120 ms and back with a small bounce (`--spring`).
 
 Themes: `data-theme="light|dark"` on `<html>`, set by a tiny inline script before first paint. Choice `system|light|dark` in localStorage
 `phonedeals-theme`; `system` follows the OS live. The toggle is a three-way segmented control with a sliding thumb. Theme changes dispatch `themechange` on `document`.
@@ -91,8 +93,9 @@ Themes: `data-theme="light|dark"` on `<html>`, set by a tiny inline script befor
 - 641-1023px: the same destinations in the top bar.
 - <= 640px: top bar with brand, status and refresh; glass bottom navigation with safe-area inset.
 - Hash routes `#/deals`, `#/kaart`, `#/analyse`; `?ad=<id>` opens the detail panel, so Back closes it.
-- Filter bar shared by all views, one row on desktop: tabs (Goede deals, Biedkansen, Kapot, Werkend, Alles, with counts), model, minimum profit, travel time + from,
+- Filter bar shared by all views, one row from 1500px, tabs on their own row below that or when a travel time is set (a select is always as wide as its longest option): tabs (Goede deals, Biedkansen, Kapot, Werkend, Alles, with counts), model, minimum profit, travel time + from,
   search, sort. On mobile: tabs scroll, search stays, the rest sits behind a "Filters" button with a count, in a bottom sheet. Active filters as removable chips.
+  A phone on its side (lower than 500px) gets the same: tabs, search and the button on one row, so the map fits on one screen.
 - Keys: `/` search, `1` `2` `3` views, `Esc` closes. No shortcuts while typing.
 
 Keep from the old page: `isLive`, tab meaning, tab counts, travel-time logic, day filter, screen-reader announcements only on status changes, the
@@ -104,12 +107,12 @@ Header: number of good deals, then counters: average profit of good deals, highe
 
 Card, in reading order: photo 4:3 (fallback phone icon; fixed ratio, no layout shift), **profit** as the largest number with its label, model + storage,
 asking price -> resale value on one line, condition tags, shortest travel time with km, city and age. A thin emerald edge marks `deal`.
-Bids show "Bied max" instead of profit. Hover: raise 2px, photo scale 1.03, quick actions (advertentie openen, op kaart tonen). Click opens the detail panel; Ctrl/middle click opens the ad.
+Bids show "Bied max" instead of profit. Hover: raise 2px, photo scale 1.03, quick actions (advertentie openen, op kaart tonen); held back while the page scrolls and 250 ms after (`.is-scrolling`), because it costs frames on every card that passes under the mouse. Click opens the detail panel; Ctrl/middle click opens the ad.
 
-Detail panel: right side, 440px, from 1024px; bottom sheet below that (drag handle, swipe down to close, half and full height). Contents: photo, original title and description,
-the calculation as a sum (verkoop - reparatie per part - vraagprijs = winst), margin, buy/bid max, sample size behind the resale value, risks with explanation, travel per home,
-price history (step line from 2 points on; with 1 point "Nog geen prijswijziging gezien"), first seen / last seen, buttons "Open advertentie" and "Toon op kaart".
-Focus moves in and returns; `Esc` closes.
+Detail panel: right side, 440px, from 1024px; bottom sheet below that (drag handle, swipe down to close, half and full height). Contents, in this order: photo and original title,
+one result line ("Winst +€ 131 · marge 41%", "Bied max € X"; visible at half height on a phone), risks with explanation, the calculation as a sum (verkoop - reparatie per part - vraagprijs = winst) with margin,
+buy/bid max and the sample size behind the resale value, description, travel per home, price history (step line from 2 points on; with 1 point "Nog geen prijswijziging gezien"), first seen / last seen, buttons "Open advertentie" and "Toon op kaart".
+Focus moves in and returns; `Esc` closes. "Toon op kaart" (here and on the card) links to `#/kaart?ad=ID` from 1024px and to `?toon=ID` below that, where the sheet would cover the map: `mapHref(id)`.
 
 Margin = profit / (asking price + repair cost). Only when profit is not null.
 
@@ -138,7 +141,7 @@ Live listings, follows the shared filters, sample sizes always visible. Hand-mad
 2. Profit distribution: histogram, bins of EUR 50, outer bins open-ended, coloured by band, line at 0.
 3. New ads per day, 30 days: click filters on a day (existing behaviour).
 4. Asking price per model: median per posting week, working phones, no bids, price >= 50, at least 3 ads per point; pick a model; state that data starts in December 2026.
-5. Region: top 10 cities by number of good deals (fallback: ads), click searches the map there.
+5. Region: top 10 cities by number of good deals. When no city has two of them: by number of ads, and the title says so; on the tab "Goede deals" that counts the ads of every tab, within the other filters. Click opens the city's best ad on the map.
 6. Five most profitable deals, opens the detail panel.
 
 ## States
@@ -186,7 +189,8 @@ Results are cached and shared: copy (`[...list]`) before you sort. The minimum p
 
 `esc(s)`, `httpsUrl(u)` (`''` unless https; still needs `esc`), `eur(n)`, `eurSigned(n)` (+€ 80), `num(n)`, `pct(0.35)`, all "onbekend" for null;
 `plural(n, 'advertentie', 'advertenties')`, `ago(iso)`, `dayLabel(day)`, `isoDay(date)`, `today()`, `PART[part]`, `modelName(l)`, `storage(l)` (`''` when unknown),
-`askingPrice(l)` ("€ 120", "Bieden vanaf € 50", "Bieden", "Gratis", "Prijs onbekend"), `margin(l)` (fraction or `null`), `bestRide(l)` (`{ home, km, min }` or `null`).
+`askingPrice(l)` ("€ 120", "Bieden vanaf € 50", "Bieden", "Gratis", "Prijs onbekend"), `margin(l)` (fraction or `null`), `bestRide(l)` (`{ home, km, min }` or `null`),
+`photoImg(url, size, attrs)`: the `<img>` of an ad, `''` without one. `size` = 83 (358px wide), 84 (498), 85 (726, deal card) or 86 (1024, side panel); left out = the stored 147px (map list). Needs `photoFallback(host)` around it.
 
 ### ui.js
 
@@ -194,6 +198,9 @@ Results are cached and shared: copy (`[...list]`) before you sort. The minimum p
 |---|---|
 | `icon(name, cls)` | HTML string. `cls`: `i--sm` = 16px. Names: tag map chart sun moon monitor refresh search filter sort close check chevron-down chevron-right arrow-right external plus minus reset expand collapse list layers table alert info car pin phone clock calendar wrench trend euro lock |
 | `node(html)` | first element of an HTML string |
+| `setText(el, text)` | leaves the DOM alone when the text is the same |
+| `photoFallback(host)` | photos in `host` that do not load: first the small one, then the phone icon behind it |
+| `wide`, `mapHref(id)` | the 1024px media query; the "Toon op kaart" address for this width (render again when `wide` changes) |
 | `segmented({ label, options: [{ value, label, icon?, count? }], value, onChange, iconsOnly })` | `{ el, set(value), count(value, n) }` |
 | `slideTo(host, target)` | moves `host`'s child `<span class="slide">` under `target`; `host` needs `position: relative` |
 | `createSheet({ title, side, half, modal, onClose, onClosed })` | `{ el, body, foot, open(from), close(), isOpen, setTitle(text) }`, see below |
@@ -212,7 +219,7 @@ Attributes that work anywhere: `data-tip="text"` (tooltip on hover and focus; ad
 `noResults()` -> HTML for an empty result: says what is filtered out, with the clear button. `activeFilters()` -> `[{ key, label, off }]`. `openFilterSheet()`.
 
 `spring(el, { transform: ['translateY(8px)', 'none'] }, { clear })` -> promise; real CSS properties with from and to, not Motion's `x` / `y`. `clear: true` removes the inline styles at the end.
-`stagger(els, { step })` one-time entrance, for new elements only. `countUp(el, to, format)` skips an unchanged value. `stop(el)`, `viewTransition(fn)`, `reduced()`.
+`stagger(els, { step })` one-time entrance, for new elements only. `appear(el, y)` for something that just became visible (tooltip, legend, opened text). `countUp(el, to, format)` skips an unchanged value. `stop(el)`, `viewTransition(fn)`, `reduced()`.
 All of them jump to the end state with reduced motion, in a hidden tab or without Motion. Never put `opacity: 0` in CSS and count on an animation.
 
 `theme()` -> `'light' | 'dark'`, `setTheme('system' | 'light' | 'dark')`; event `themechange` on `document` with `{ theme }`.

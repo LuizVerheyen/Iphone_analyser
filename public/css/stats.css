@@ -44,6 +44,7 @@
 .st-card--dist .st-bar { display: flex; flex-direction: column-reverse; gap: 2px; overflow: hidden; background: none; }
 .st-card--dist .st-bar i { flex: 1 1 0; min-height: 1px; }
 .st-loss { background: var(--band-loss); } .st-zero { background: var(--band-zero); } .st-low { background: var(--band-low); } .st-good { background: var(--band-good); } .st-top { background: var(--band-top); }
+.st-zero { box-shadow: inset 0 0 0 1.5px var(--edge-zero, transparent); } .st-low { box-shadow: inset 0 0 0 1.5px var(--edge-low, transparent); } .st-top { box-shadow: inset 0 0 0 1.5px var(--edge-top, transparent); }
 .st-col:hover, .st-week:hover { background: var(--line); }
 .st-col:focus-visible, .st-week:focus-visible { outline-offset: 0; z-index: 1; }
 .st-col[aria-disabled="true"] { cursor: default; }
@@ -52,7 +53,7 @@
 .st-scroll { overflow-x: auto; overflow-y: hidden; scroll-padding-left: 40px; }
 .st-scroll .st-plot { padding-right: var(--s24); } /* room for the last day label */
 .st-scroll .st-y { position: sticky; left: 0; z-index: 2; background: var(--surface); } /* the scale stays while the days scroll */
-@media (pointer: coarse), (max-width: 640px) { .st-scroll .st-plot { min-width: 960px; } } /* 30 days need columns a finger can hit */
+@media (pointer: coarse), (max-width: 640px) { .st-scroll .st-plot { min-width: 1380px; } } /* 30 columns of 44px */
 
 .st-legend { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s16); margin: var(--s8) 0 0; padding: 0; list-style: none; color: var(--text-2); font-size: var(--fs-13); }
 .st-legend li { display: flex; align-items: center; gap: 6px; }

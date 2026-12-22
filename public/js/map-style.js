@@ -67,7 +67,7 @@ function layers(theme) {
         'circle-radius': ['get', 'r'], 'circle-color': ['match', ['get', 'rank'], 0, p.land, band('rank')],
         'circle-opacity': ['match', ['get', 'rank'], 0, .7, 1, .8, 2, .8, 1],
         'circle-stroke-width': ['match', ['get', 'rank'], 0, 1.75, 1.5],
-        'circle-stroke-color': ['match', ['get', 'rank'], 0, token('band-zero'), token('surface')],
+        'circle-stroke-color': ['match', ['get', 'rank'], 0, token('band-zero'), 2, token('edge-zero') || token('surface'), 3, token('edge-low') || token('surface'), 5, token('edge-top') || token('surface'), token('surface')],
       },
     },
     {

@@ -1,8 +1,8 @@
 // Deals view: header with counters, explanation and the card grid.
 import { data, state, selectors } from './state.js';
-import { esc, httpsUrl, eur, eurSigned, plural, today, dayLabel, PART, modelName, storage, askingPrice, bestRide } from './format.js';
-import { icon, node, skeleton } from './ui.js';
-import { spring, stagger, stop, countUp, reduced } from './anim.js';
+import { esc, httpsUrl, photoImg, eur, eurSigned, plural, today, dayLabel, PART, modelName, storage, askingPrice, bestRide } from './format.js';
+import { icon, mapHref, node, photoFallback, setText, skeleton, wide } from './ui.js';
+import { appear, spring, stagger, stop, countUp, reduced } from './anim.js';
 import { noResults } from './filters.js';
 import { openDetail, isBid, maxLabel, risks } from './detail.js';
 
@@ -25,7 +25,14 @@ export function mount(el) {
     <div class="deals-grid" data-el="grid">${`<div class="card deal-card">${skeleton('deal-media')}<div class="deal-body">${skeleton('deal-sk deal-sk--big')}${skeleton('deal-sk', 3)}</div></div>`.repeat(8)}</div>
     <div class="deals-more"><button type="button" class="btn" data-el="more" hidden></button></div>`;
   grid = $('grid');
-  grid.addEventListener('error', e => { if (e.target.matches('img')) e.target.remove(); }, true); // the phone icon behind it shows
+  photoFallback(grid);
+  let still;
+  addEventListener('scroll', () => { // no card hover while scrolling: every card that passes under the mouse would drop frames
+    grid.classList.add('is-scrolling');
+    clearTimeout(still);
+    still = setTimeout(() => grid.classList.remove('is-scrolling'), 250);
+  }, { passive: true });
+  wide.addEventListener('change', () => { for (const id of cards.keys()) { const l = selectors.byId(id); if (l) sync(l); } }); // the map links
   // The card is a real link to the ad, so Ctrl and middle click work by themselves; a plain click opens the panel.
   grid.addEventListener('click', e => {
     const a = e.target.closest('.deal-open');
@@ -33,6 +40,12 @@ export function mount(el) {
     e.preventDefault();
     openDetail(a.closest('.deal-card').dataset.id, { from: a });
   });
+  root.querySelector('summary').onclick = e => { // opened by hand: the toggle event comes a frame too late to start the text at the beginning
+    const box = e.currentTarget.parentElement;
+    e.preventDefault();
+    box.open = !box.open;
+    if (box.open) appear($('help'));
+  };
   $('best').onclick = e => openDetail(bestId, { from: e.currentTarget });
   $('more').onclick = () => {
     const next = shown;
@@ -54,7 +67,7 @@ function renderHead() {
   const best = deals.reduce((m, l) => l.profit > (m?.profit ?? -Infinity) ? l : m, null);
   const orNone = n => n == null ? 'geen' : eur(n);
   countUp($('deals'), deals.length);
-  $('dealsWord').textContent = deals.length === 1 ? 'goede deal' : 'goede deals';
+  setText($('dealsWord'), deals.length === 1 ? 'goede deal' : 'goede deals');
   countUp($('avg'), best && deals.reduce((sum, l) => sum + l.profit, 0) / deals.length, orNone);
   countUp($('max'), best && best.profit, orNone);
   countUp($('bids'), live.filter(l => l.bidChance).length);
@@ -80,25 +93,24 @@ function renderHelp() {
 
 // The card as four blocks (photo, flags, text, actions), so a changed price does not reload the photo.
 function parts(l) {
-  const d = l.damage, bid = isBid(l), ride = bestRide(l), url = httpsUrl(l.url), image = httpsUrl(l.image), map = l.lat && l.lon;
-  const id = encodeURIComponent(l.id);
+  const d = l.damage, bid = isBid(l), ride = bestRide(l), url = httpsUrl(l.url);
   const flags = [l.deal && 'Goede deal', l.bidChance && 'Biedkans', Date.now() - Date.parse(l.firstSeen) < 864e5 && 'Nieuw'].filter(Boolean);
   const amount = bid ? maxLabel(l) : eurSigned(l.profit);
   const tone = bid || !l.profit ? '' : l.profit > 0 ? 'profit' : 'bad';
   const tags = risks(l).map(r => `<span class="tag ${r.tone}">${icon(r.icon, 'i--sm')}${r.label}</span>`).join('')
     + (d.broken ? l.repairParts.map(p => `<span class="tag num">${PART[p.part]} ${eur(p.cost)}</span>`).join('') : `<span class="tag">${icon('check', 'i--sm')}Werkt</span>`);
   return [
-    `${icon('phone')}${image ? `<img loading="lazy" src="${esc(image)}" alt="">` : ''}`,
+    `${icon('phone')}${photoImg(l.image, 85, 'loading="lazy"')}`,
     flags.map(f => `<span>${f}</span>`).join(''),
     `<p class="deal-profit"><span>${bid ? 'Bied max' : 'Winst'}</span><b class="num ${tone} ${/\d/.test(amount) ? '' : 'is-text'}">${amount}</b></p>
-     <h3 class="deal-name"><a class="deal-open" href="${esc(url || `#/deals?ad=${id}`)}" target="_blank" rel="noopener" aria-haspopup="dialog">${esc(modelName(l))} <span class="muted">${storage(l)}</span></a></h3>
+     <h3 class="deal-name"><a class="deal-open" href="${esc(url || `#/deals?ad=${encodeURIComponent(l.id)}`)}" target="_blank" rel="noopener" aria-haspopup="dialog">${esc(modelName(l))} <span class="muted">${storage(l)}</span></a></h3>
      ${l.model ? '' : `<p class="deal-title muted">${esc(l.title)}</p>`}
      <p class="deal-price num"><span><span class="sr">Vraagprijs: </span>${askingPrice(l)}</span>${icon('arrow-right', 'i--sm')}<span class="muted"><span class="sr">Verkoop: </span>${l.sellPrice == null ? 'verkoop onbekend' : eur(l.sellPrice)}</span></p>
      <div class="deal-tags">${tags}</div>
      <div class="deal-meta num"><span>${icon('car', 'i--sm')}${ride ? `<span>${ride.min} min · ${ride.km} km <span class="muted">vanaf ${esc(ride.home)}</span></span>` : 'Rijtijd onbekend'}</span>
        <span class="muted">${icon('pin', 'i--sm')}<span>${esc(l.city || 'Plaats onbekend')} · ${dayLabel(l.posted)}</span></span></div>`,
     (url ? `<a class="btn btn--icon" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Open advertentie" data-tip="Open advertentie">${icon('external')}</a>` : '')
-    + (map ? `<a class="btn btn--icon" href="#/kaart?ad=${id}" aria-label="Toon op kaart" data-tip="Toon op kaart">${icon('map')}</a>` : ''),
+    + (l.lat && l.lon ? `<a class="btn btn--icon" href="${mapHref(l.id)}" aria-label="Toon op kaart" data-tip="Toon op kaart">${icon('map')}</a>` : ''),
   ];
 }
 
@@ -159,7 +171,7 @@ function renderGrid() {
   if (!list.length) { const html = noResults(); if (html !== emptyHtml) empty.innerHTML = emptyHtml = html; }
   if (clearing) grid.querySelector('.deal-open').focus({ preventScroll: true });
   $('more').hidden = list.length <= shown;
-  $('more').textContent = `Meer tonen (${plural(list.length - shown, 'advertentie', 'advertenties')} over)`;
+  setText($('more'), `Meer tonen (${plural(list.length - shown, 'advertentie', 'advertenties')} over)`);
   if (!animate) return;
 
   const top = grid.getBoundingClientRect().top;

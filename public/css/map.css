@@ -25,10 +25,11 @@ body[data-route="kaart"] .views, #view-kaart { flex: 1; min-height: 0; display: 
 .map-legend li > span { display: grid; place-items: center; }
 .map-sizes { display: flex; align-items: flex-end; justify-content: space-between; }
 .map-sizes span { display: grid; justify-items: center; gap: var(--s4); }
-.map-dot { display: block; border-radius: 50%; background: var(--c); --c: var(--band-zero); }
-.map-dot.is-top { --c: var(--band-top); } .map-dot.is-good { --c: var(--band-good); } .map-dot.is-low { --c: var(--band-low); } .map-dot.is-loss { --c: var(--band-loss); }
+.map-dot { display: block; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1.5px var(--e, transparent); --c: var(--band-zero); }
+.map-dot.is-zero { --e: var(--edge-zero); }
+.map-dot.is-top { --c: var(--band-top); --e: var(--edge-top); } .map-dot.is-good { --c: var(--band-good); } .map-dot.is-low { --c: var(--band-low); --e: var(--edge-low); } .map-dot.is-loss { --c: var(--band-loss); }
 .map-dot.is-size { background: none; border: 1.5px solid var(--line-control); }
-.map-dot.is-glow { --c: var(--band-top); box-shadow: 0 0 10px 3px color-mix(in srgb, var(--band-top) 70%, transparent); }
+.map-dot.is-glow { --c: var(--band-top); box-shadow: inset 0 0 0 1.5px var(--edge-top, transparent), 0 0 10px 3px color-mix(in srgb, var(--band-top) 70%, transparent); }
 .map-dot.is-unknown { background: none; border: 2px solid var(--band-zero); }
 .map-dot.is-risk { background: color-mix(in srgb, var(--band-low) 16%, transparent); border: 2px dashed var(--band-low); }
 .map-dot.is-cluster { display: grid; place-items: center; width: 24px; height: 24px; border: 2.5px solid var(--band-good); background: var(--surface); font-size: var(--fs-12); font-style: normal; font-weight: 600; }
@@ -77,7 +78,7 @@ body[data-route="kaart"] .views, #view-kaart { flex: 1; min-height: 0; display: 
 .map-stage .maplibregl-popup { z-index: 3; }
 .map-stage .maplibregl-popup-content { width: 340px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-inner); background: var(--raised); color: var(--text); box-shadow: var(--shadow-float); font: inherit; overflow: hidden; }
 .map-stage .maplibregl-popup-tip { display: none; }
-.map-stage .maplibregl-popup-close-button { top: 6px; right: 6px; width: 32px; height: 32px; border-radius: var(--r-control); color: var(--text-2); font-size: 20px; line-height: 1; }
+.map-stage .maplibregl-popup-close-button { top: 2px; right: 2px; width: var(--ctl); height: var(--ctl); border-radius: var(--r-control); color: var(--text-2); font-size: 20px; line-height: 1; }
 .map-stage .maplibregl-popup-close-button:hover { background: var(--sunken); }
 .map-stack h3 { padding: var(--s12) 48px var(--s12) var(--s16); border-bottom: 1px solid var(--line); }
 .map-stack .map-rows { max-height: min(296px, 36dvh); overflow: auto; overscroll-behavior: contain; }
@@ -101,9 +102,19 @@ body[data-route="kaart"] .views, #view-kaart { flex: 1; min-height: 0; display: 
   .map-note { padding-left: var(--s12); font-size: var(--fs-13); }
 }
 
+@media (height < 500px) and (orientation: landscape) { /* a phone on its side: the map gets what is left of one screen */
+  body[data-route="kaart"] main { min-height: 280px; padding-block: var(--s8); }
+  body[data-route="kaart"] .filter-foot { margin: var(--s4) 0; }
+  body[data-route="kaart"] .filter-foot:not(:has(.chip)) { height: 0; min-height: 0; overflow: hidden; } /* the count is on the list button too */
+  .map-controls { grid-auto-flow: column; align-items: start; }
+  .map-legend, .map-notes { left: calc(2 * var(--ctl) + 36px); }
+}
+
+@media (width < 360px) { .map-open-list { bottom: 52px; } } /* the attribution takes two lines */
+
 /* Full screen, with or without the browser API. Below the detail panel (40), above the shell (20). */
 .map-full { overflow: hidden; scrollbar-gutter: auto; }
-.map-full .map-view { position: fixed; inset: 0; z-index: 30; gap: 0; background: var(--bg); }
+.map-full .map-view { position: fixed; inset: 0; z-index: 30; gap: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); background: var(--bg); }
 .map-full .map-stage { margin: 0; border: 0; border-radius: 0; }
 .map-full .map-list { border-width: 0 0 0 1px; border-radius: 0; }
 @media (max-width: 1023px) { .map-full .map-open-list { bottom: calc(36px + env(safe-area-inset-bottom, 0px)); } }

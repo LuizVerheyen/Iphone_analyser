@@ -2,6 +2,12 @@
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Scraped links and images: https or nothing. The result still needs esc() inside an attribute.
 export const httpsUrl = u => /^https:\/\//i.test(u ?? '') ? String(u) : '';
+// The photo of an ad, '' without one. 2dehands serves fixed widths: 82 = 147px (the address we store), 83 = 358, 84 = 498, 85 = 726, 86 = 1024.
+// The stored address stays in src: photoFallback() in ui.js goes back to it when the larger one does not load.
+export function photoImg(url, size, attrs = '') {
+  const src = httpsUrl(url), base = /^([^\s,]+\?rule=ecg_mp_eps\$_)82\.jpg$/.exec(src)?.[1];
+  return src && `<img ${attrs} ${base && size ? `srcset="${esc(`${base}${size}.jpg`)}"` : ''} src="${esc(src)}" alt="">`;
+}
 
 const money = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const whole = new Intl.NumberFormat('nl-BE', { maximumFractionDigits: 0 });

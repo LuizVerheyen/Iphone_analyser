@@ -1,9 +1,9 @@
 // Map view: ads as WebGL circles, a list of what is in view, a hover preview and controls.
 // The list never depends on the map: without WebGL, tiles or the library it shows every result.
 import { data, state, selectors, setFilter, isLive } from './state.js';
-import { esc, httpsUrl, eur, eurSigned, num, pct, plural, dayLabel, PART, modelName, storage, askingPrice, margin, bestRide } from './format.js';
-import { icon, node, skeleton, createSheet, emptyState, errorState } from './ui.js';
-import { reduced } from './anim.js';
+import { esc, photoImg, eur, eurSigned, num, pct, plural, dayLabel, PART, modelName, storage, askingPrice, margin, bestRide } from './format.js';
+import { icon, node, skeleton, createSheet, emptyState, errorState, photoFallback, setText, wide } from './ui.js';
+import { appear, reduced, spring } from './anim.js';
 import { theme } from './theme.js';
 import { noResults, activeFilters } from './filters.js';
 import { openDetail, isBid, maxLabel, risks } from './detail.js';
@@ -12,7 +12,7 @@ import { TILES, MAX_ZOOM, feature, isRisk, maxProfit, radiusOf, mapStyle, themeP
 const PAGE = 60;
 const PULSE_EVERY = 4000, PULSE_MS = 1300;
 const BELGIUM = [[2.55, 49.5], [6.4, 51.5]];
-const wide = matchMedia('(min-width: 1024px)'), hover = matchMedia('(hover: hover)'), coarse = matchMedia('(pointer: coarse)');
+const hover = matchMedia('(hover: hover)'), coarse = matchMedia('(pointer: coarse)');
 const located = l => Boolean(l?.lat && l.lon); // 2dehands sends 0,0 when it does not know the place
 
 let root, stage, panel, rows, sheet, lib;
@@ -60,6 +60,7 @@ export function mount(el) {
   rows = $('rows');
 
   bindRows(rows);
+  photoFallback($('preview'));
   $('more').onclick = () => { shown += PAGE; renderList(); };
   panel.addEventListener('click', e => { if (e.target.closest('[data-fit]')) fitAll(); });
   $('in').onclick = () => map.zoomIn();
@@ -304,7 +305,7 @@ function condition(l) {
   return l.damage.broken ? `Kapot${parts && `: ${parts.toLowerCase()}`}` : `Werkt, ${parts.toLowerCase()} zwak`;
 }
 const winTone = l => isRisk(l) || !l.profit ? '' : l.profit > 0 ? 'profit' : 'bad';
-const photo = l => { const src = httpsUrl(l.image); return `${icon('phone')}${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}`; };
+const photo = (l, size) => `${icon('phone')}${photoImg(l.image, size, 'loading="lazy"')}`;
 const place = l => { const ride = bestRide(l); return `${ride ? `${ride.min} min · ${ride.km} km · ` : ''}${esc(l.city || 'Plaats onbekend')}`; };
 
 let previewHtml = '';
@@ -312,7 +313,7 @@ function showPreview(id) {
   const card = $('preview'), l = selectors.byId(id);
   if (!l) return;
   const bid = isBid(l), m = margin(l);
-  const html = `<div class="map-photo">${photo(l)}</div><div>
+  const html = `<div class="map-photo">${photo(l, 83)}</div><div>
     <p class="map-preview-win"><b class="num ${winTone(l)}">${bid ? 'Bod' : l.profit == null ? 'Winst onbekend' : eurSigned(l.profit)}</b>${bid ? `<span class="muted num">bied max ${maxLabel(l)}</span>` : m == null ? '' : `<span class="muted num">winst · marge ${pct(m)}</span>`}</p>
     <h3>${esc(modelName(l))} <span class="muted">${storage(l)}</span></h3>
     <p class="num">${askingPrice(l)} ${icon('arrow-right', 'i--sm')} ${l.sellPrice == null ? 'verkoop onbekend' : `verkoop ${eur(l.sellPrice)}`}</p>
@@ -320,7 +321,7 @@ function showPreview(id) {
     ${risks(l).map(r => `<p class="map-risk ${r.tone}">${icon(r.icon, 'i--sm')}${r.label}</p>`).join('')}
     <p class="muted num">${place(l)}<br>${dayLabel(l.posted)}</p></div>`;
   if (html !== previewHtml) card.innerHTML = previewHtml = html;
-  card.hidden = false;
+  if (card.hidden) { card.hidden = false; spring(card, { opacity: [0, 1] }, { clear: true }); } // its transform is its place
   // Beside the marker, on the side with room, and always completely inside the map.
   const p = map.project([l.lon, l.lat]), gap = 34, { clientWidth: W, clientHeight: H } = stage, w = card.offsetWidth, h = card.offsetHeight;
   const x = p.x + gap + w <= W - 8 ? p.x + gap : p.x - gap - w >= 64 ? p.x - gap - w : Math.max(8, W - w - 8);
@@ -358,7 +359,7 @@ function fillRows(ul, items) {
 function bindRows(ul, highlight = true) {
   const row = e => e.target.closest?.('.map-row');
   ul.addEventListener('click', e => { if (row(e)) openDetail(row(e).dataset.id, { from: row(e) }); });
-  ul.addEventListener('error', e => { if (e.target.matches('img')) e.target.remove(); }, true); // the phone icon behind it shows
+  photoFallback(ul);
   if (!highlight) return;
   for (const on of ['pointerover', 'focusin']) ul.addEventListener(on, e => { if (row(e) && e.pointerType !== 'touch') setHover(row(e).dataset.id); });
   for (const off of ['pointerleave', 'focusout']) ul.addEventListener(off, () => setHover(null));
@@ -372,10 +373,10 @@ function renderList() {
   }
   fillRows(rows, items.slice(0, shown));
   const all = items.length === list.length;
-  $('count').textContent = all ? num(list.length) : `${num(items.length)} van ${num(list.length)}`;
-  $('badge').textContent = num(items.length);
+  setText($('count'), all ? num(list.length) : `${num(items.length)} van ${num(list.length)}`);
+  setText($('badge'), num(items.length));
   $('more').hidden = items.length <= shown;
-  $('more').textContent = `Meer tonen (${plural(items.length - shown, 'advertentie', 'advertenties')} over)`;
+  setText($('more'), `Meer tonen (${plural(items.length - shown, 'advertentie', 'advertenties')} over)`);
   const html = items.length ? '' : list.length ? emptyState({ icon: 'map', title: 'Niets in dit gebied', text: 'Zoom uit of verschuif de kaart.', button: { label: 'Toon alle resultaten', attr: 'data-fit' } }) : noResults();
   if ($('empty').innerHTML !== html) $('empty').innerHTML = html;
   $('empty').hidden = !html;
@@ -422,7 +423,7 @@ function renderStack() {
   const items = stackItems(), cities = new Set(items.map(l => l.city));
   if (!items.length) return closeStack();
   fillRows(stack.rows, items);
-  stack.title.textContent = `${plural(items.length, 'advertentie', 'advertenties')}${cities.size === 1 && items[0].city ? ` in ${items[0].city}` : ''}`;
+  setText(stack.title, `${plural(items.length, 'advertentie', 'advertenties')}${cities.size === 1 && items[0].city ? ` in ${items[0].city}` : ''}`);
   if (!stack.popup) sheet?.setTitle(stack.title.textContent);
 }
 function closeStack(refocus = false) {
@@ -455,12 +456,12 @@ function renderNotes() {
   const text = !l ? '' : !located(l) ? 'Van deze advertentie is de plaats niet bekend.'
     : !out ? '' : live ? 'Deze advertentie valt buiten je filters.' : 'Deze advertentie is niet meer gezien op 2dehands. Daarom staat ze niet bij de resultaten.';
   const note = $('hiddenNote');
-  if (note.firstElementChild.textContent !== text) note.firstElementChild.textContent = text;
+  setText(note.firstElementChild, text);
   note.lastElementChild.hidden = !live;
   note.hidden = !text;
   const clear = $('emptyNote').lastElementChild, filtered = activeFilters().some(f => !f.off);
   clear.dataset.clear = filtered ? 'all' : 'tab';
-  clear.textContent = filtered ? 'Filters wissen' : 'Toon alle advertenties';
+  setText(clear, filtered ? 'Filters wissen' : 'Toon alle advertenties');
   clear.hidden = !filtered && state.view === 'all';
   $('emptyNote').hidden = list.length > 0;
 }
@@ -482,6 +483,7 @@ function renderLegend(max) {
 }
 function showLegend(on) {
   $('legend').hidden = !on;
+  if (on) appear($('legend'));
   $('legendToggle').setAttribute('aria-expanded', on);
 }
 

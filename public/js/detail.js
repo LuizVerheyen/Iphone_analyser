@@ -1,7 +1,7 @@
 // Detail panel of one ad. Works from every view: openDetail(id, { from }) and closeDetail().
 import { data, isLive, selectors, subscribe } from './state.js';
-import { esc, httpsUrl, eur, pct, plural, isoDay, dayLabel, ago, PART, modelName, storage, askingPrice, margin } from './format.js';
-import { createSheet, emptyState, icon, skeleton } from './ui.js';
+import { esc, httpsUrl, photoImg, eur, eurSigned, pct, plural, isoDay, dayLabel, ago, PART, modelName, storage, askingPrice, margin } from './format.js';
+import { createSheet, emptyState, icon, mapHref, photoFallback, skeleton, wide } from './ui.js';
 
 // Shared with the card.
 export const isBid = l => l.priceType === 'MIN_BID' || l.priceType === 'FAST_BID';
@@ -18,7 +18,7 @@ export const risks = ({ damage: d, suspicious }) => [
 const exact = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' });
 const minus = n => `−\u00a0${exact.format(n)}`;
 
-const SECTIONS = ['notice', 'ad', 'sum', 'risks', 'rides', 'history', 'seen', 'foot'];
+const SECTIONS = ['notice', 'ad', 'result', 'risks', 'sum', 'about', 'rides', 'history', 'seen', 'foot'];
 let sheet, hosts, painted = {}, current = null, opener = null, firstOpener = null, historyKey = null;
 
 export function openDetail(id, { from } = {}) {
@@ -43,7 +43,7 @@ function build() {
   sheet.el.classList.add('detail');
   sheet.body.innerHTML = SECTIONS.slice(0, -1).map(s => `<section class="detail-${s}"></section>`).join('');
   hosts = Object.fromEntries([...sheet.body.children, sheet.foot].map((el, i) => [SECTIONS[i], el]));
-  sheet.body.addEventListener('error', e => { if (e.target.matches('img')) e.target.remove(); }, true); // the phone icon behind it shows
+  photoFallback(sheet.body);
   sheet.body.addEventListener('click', e => { if (e.target.closest('[data-history]')) { historyKey = null; render(); } });
   // On the map this link disappears, so the focus moves on before it does.
   sheet.foot.addEventListener('click', e => { if (e.target.closest('.detail-map')) sheet.el.querySelector('.sheet-panel').focus({ preventScroll: true }); });
@@ -58,6 +58,7 @@ function build() {
     }
   });
   subscribe(type => { if (type === 'data' && sheet.isOpen) render(); });
+  wide.addEventListener('change', () => { if (sheet.isOpen) render(); }); // photo size and map link
 }
 
 // Section by section, so an update keeps the scroll position, the focus and the photo.
@@ -77,21 +78,28 @@ function render() {
     historyKey = null;
     return paint('notice', data ? emptyState({ icon: 'info', title: 'Deze advertentie bestaat niet meer', text: 'Ze staat niet meer in de lijst. Waarschijnlijk is het toestel verkocht of is de advertentie verwijderd.' }) : skeleton('detail-sk', 4));
   }
-  const url = httpsUrl(l.url), image = httpsUrl(l.image);
+  const url = httpsUrl(l.url);
   paint('notice', isLive(l) ? '' : `<p class="detail-note">${icon('info', 'i--sm')}Niet meer gezien bij de laatste ophaalronde. Mogelijk verkocht of verwijderd.</p>`);
-  paint('ad', `<div class="detail-photo">${icon('phone')}${image ? `<img src="${esc(image)}" alt="">` : ''}</div>
-    <div class="detail-text"><h3>${esc(l.title)}</h3><p class="muted">${esc(l.city || 'Plaats onbekend')} · ${dayLabel(l.posted)}</p></div>
-    ${l.description ? `<p class="detail-desc">${esc(l.description)}</p>` : ''}`);
-  paint('sum', sumHtml(l));
+  paint('ad', `<div class="detail-photo">${icon('phone')}${photoImg(l.image, wide.matches ? 86 : 83)}</div>
+    <div class="detail-text"><h3>${esc(l.title)}</h3><p class="muted">${esc(l.city || 'Plaats onbekend')} · ${dayLabel(l.posted)}</p></div>`);
+  paint('result', resultHtml(l));
   const found = risks(l);
   paint('risks', found.length ? `<h3>Let op</h3><ul>${found.map(r => `<li><span class="${r.tone}">${icon(r.icon)}</span><div><b class="${r.tone}">${r.label}</b><p>${r.text}</p></div></li>`).join('')}</ul>` : '');
+  paint('sum', sumHtml(l));
+  paint('about', l.description ? `<h3>Beschrijving</h3><p>${esc(l.description)}</p>` : '');
   paint('rides', `<h3>Rijtijd</h3><dl class="detail-rows num">${Object.entries(l.rides).map(([home, r]) => row(`Vanaf ${esc(home)}`, r ? `${r.min} min · ${r.km} km` : 'onbekend')).join('')}</dl>
     <p class="detail-hint">Een schatting op basis van de afstand in vogelvlucht.</p>`);
   const day = iso => dayLabel(isoDay(new Date(iso)));
   paint('seen', `<h3>Gezien</h3><dl class="detail-rows num">${row('Eerst gezien', day(l.firstSeen))}${row('Laatst gezien', ago(l.lastSeen))}</dl>`);
   paint('foot', (url ? `<a class="btn btn--primary" href="${esc(url)}" target="_blank" rel="noopener">Open advertentie${icon('external', 'i--sm')}</a>` : '')
-    + (l.lat && l.lon ? `<a class="btn detail-map" href="#/kaart?ad=${encodeURIComponent(l.id)}">${icon('map', 'i--sm')}Toon op kaart</a>` : ''));
+    + (l.lat && l.lon ? `<a class="btn detail-map" href="${mapHref(l.id)}">${icon('map', 'i--sm')}Toon op kaart</a>` : ''));
   loadHistory(l);
+}
+
+// The answer in one line, under the title. Same values as the card.
+function resultHtml(l) {
+  if (isBid(l)) return `<p class="num"><b class="${l.goodBuy ? '' : 'muted'}">Bied max ${maxLabel(l)}</b></p>`;
+  return `<p class="num"><b class="${l.profit == null ? 'muted' : !l.profit ? '' : l.profit > 0 ? 'profit' : 'bad'}">Winst ${eurSigned(l.profit)}</b>${l.profit == null ? '' : ` <span class="muted">· marge ${pct(margin(l))}</span>`}</p>`;
 }
 
 const row = (label, value, note = '', cls = '') => `<div class="${cls}"><dt>${label}${note && `<small>${note}</small>`}</dt><dd>${value}</dd></div>`;

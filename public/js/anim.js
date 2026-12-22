@@ -32,6 +32,8 @@ function run(el, to, options, clear) {
 
 // to: real CSS properties, e.g. { transform: ['translateY(100%)', 'none'], opacity: [0, 1] }. Resolves when it is there.
 export const spring = (el, to, { clear = false, ...options } = {}) => run(el, to, { ...springOptions(), ...options }, clear);
+// Something that just became visible: tooltip, legend, opened text. Readable from the first frames.
+export const appear = (el, y = -4) => spring(el, { opacity: [0, 1], transform: [`translateY(${y}px)`, 'translateY(0px)'] }, { clear: true });
 // One-time entrance. Leaves no inline styles behind, so hover styles keep working. From the 12th on they come in together.
 export const stagger = (els, { step = 0.03 } = {}) => Promise.all([...els].map((el, i) =>
   run(el, { opacity: [0, 1], transform: ['translateY(12px)', 'translateY(0px)'] }, { ...springOptions(), delay: Math.min(i, 12) * step }, true)));

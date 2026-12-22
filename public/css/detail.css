@@ -14,7 +14,9 @@
 .detail-photo .i { width: 32px; height: 32px; color: var(--text-2); }
 .detail-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .detail-text p { margin-top: var(--s4); font-size: var(--fs-13); }
-.detail-desc { grid-column: 1 / -1; color: var(--text-2); font-size: var(--fs-14); white-space: pre-line; }
+.detail-result { margin-top: calc(var(--s12) * -1); font-size: var(--fs-16); }
+.detail-result b { font-size: var(--fs-20); font-weight: 600; letter-spacing: -.02em; }
+.detail-about p { color: var(--text-2); font-size: var(--fs-14); white-space: pre-line; }
 @media (min-width: 1024px) { .detail-ad { grid-template-columns: 1fr; } }
 
 /* Label on the left, value on the right: the sum, rides, history, seen */
@@ -40,5 +42,5 @@
 .detail-chart path { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .detail-x { grid-column: 2; display: flex; justify-content: space-between; }
 
-.detail .sheet-foot .btn { flex: 1; }
+.detail .sheet-foot .btn { flex: 1; padding-inline: var(--s8); } /* both fit at 320px */
 body[data-route="kaart"] .detail-map { display: none; } /* already there */

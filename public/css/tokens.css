@@ -6,6 +6,7 @@
   --text: #141816; --text-2: #59605c; --ink: #141816; --ink-on: #ffffff;
   --profit: #047857; --profit-soft: #e3f4ec; --warn: #8a5a00; --bad: #b42828;
   --band-loss: #b8243a; --band-zero: #8b928e; --band-low: #cf8300; --band-good: #08835b; --band-top: #00b377;
+  --edge-zero: #6b736e; --edge-low: #9a6100; --edge-top: #00794f; /* outline of the bands below 3:1 on a light surface */
   --shadow: 0 1px 2px rgb(20 24 22 / .05);
   --shadow-raised: 0 8px 24px -8px rgb(20 24 22 / .14);
   --shadow-float: 0 12px 32px -8px rgb(20 24 22 / .22);
@@ -17,10 +18,10 @@
   --fs-hero: clamp(2rem, 1.4rem + 2.2vw, 3rem);
   --s4: 4px; --s8: 8px; --s12: 12px; --s16: 16px; --s24: 24px; --s32: 32px; --s48: 48px; --s64: 64px;
   --r-control: 8px; --r-inner: 12px; --r-card: 16px; --r-sheet: 24px; --r-full: 999px;
-  --fast: 120ms; --base: 220ms; --slow: 360ms; --ease: cubic-bezier(.2, .8, .2, 1);
+  --fast: 120ms; --base: 220ms; --slow: 360ms; --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.3, 2.2, .5, 1);
 
   --ctl: 40px;                  /* height of a control; 44px on touch and small screens */
-  --gut: clamp(16px, 3vw, 32px);
+  --gut: max(clamp(16px, 3vw, 32px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); /* page gutter, clear of a notch */
   --rail: 0px; --top: 0px; --bottom: 0px; /* space the shell takes, per breakpoint */
 }
 [data-theme="dark"] {
@@ -30,6 +31,7 @@
   --text: #f1f3f2; --text-2: #a3aba7; --ink: #f1f3f2; --ink-on: #101312;
   --profit: #34d399; --profit-soft: #10291f; --warn: #fbbf24; --bad: #fca5a5;
   --band-loss: #e5484d; --band-zero: #a3aba7; --band-low: #eda51c; --band-good: #10b981; --band-top: #3df5b0;
+  --edge-zero: initial; --edge-low: initial; --edge-top: initial; /* not needed here: every use has a fallback */
   --shadow: 0 0 #0000; --shadow-raised: 0 0 #0000; /* not "none": that breaks a list of shadows */
   --shadow-float: 0 12px 32px -8px rgb(0 0 0 / .6);
   --scrim: rgb(0 0 0 / .56);
