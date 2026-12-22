@@ -104,6 +104,38 @@ Terugdraaien: haal `HOST` uit `.env`, herstart de server en verwijder de regel, 
 Remove-NetFirewallRule -DisplayName 'PhoneDeals thuisnetwerk'
 ```
 
+### Als app op je iPhone (via Tailscale)
+
+[Tailscale](https://tailscale.com) legt een privénetwerk (een *tailnet*) tussen je eigen toestellen. Zo open je het dashboard ook buiten je thuiswifi, zonder dat het op het internet staat. `HOST` blijft `127.0.0.1` en een firewallregel is niet nodig.
+
+1. Kom je van een oudere versie? Werk dan eerst bij en herstart de server (zie **Updaten?** bij Snel starten).
+2. Installeer Tailscale op je pc en op je iPhone en log op allebei in met hetzelfde account.
+3. Zet in de [beheerconsole van Tailscale](https://login.tailscale.com/admin/dns), bij **DNS**, eerst **MagicDNS** aan en daarna **HTTPS Certificates**. De naam van je pc en van je tailnet komen dan in een openbaar certificatenregister. Staat er iets persoonlijks in je pc-naam, bedenk dan eerst of je dat wil.
+4. Geef het dashboard door aan je tailnet, in PowerShell op je pc (andere `PORT`? pas `3000` aan):
+
+   ```powershell
+   tailscale serve --bg 3000
+   tailscale serve status      # toont het adres
+   ```
+
+   Vraagt het commando om iets goed te keuren, volg dan de link. Door `--bg` blijft dit aan, ook na een herstart van de pc.
+5. Open op je iPhone, met Tailscale aan, `https://<pc-naam>.<tailnet>.ts.net` in **Safari**.
+6. Kies **Deel > Zet op beginscherm**.
+
+Goed om te weten:
+
+- Je pc moet aan staan en je moet ingelogd zijn op Windows.
+- **Krijg je een 403?** De naam van je pc in Tailscale moet dezelfde zijn als de computernaam in Windows (`hostname` toont die). Tailscale zet er soms `-1` achter. Pas de naam aan in de beheerconsole, bij **Machines > Edit machine name**. Ook een server die nog op de oude versie draait, geeft een 403.
+- **Gebruik nooit `tailscale funnel`.** Dat zet het dashboard op het internet, en er is geen login.
+- Iedereen met toegang tot je tailnet kan het dashboard zien.
+- Het gratis Personal-abonnement van Tailscale is bedoeld voor niet-commercieel gebruik.
+
+Uitzetten:
+
+```powershell
+tailscale serve --https=443 off
+```
+
 ### Advertenties openen in je 2dehands-account
 
 Log één keer in op 2dehands.be in **Microsoft Edge** en vink "aangemeld blijven" aan. De knop *Open advertentie* opent in datzelfde Edge-profiel, dus je ziet elke advertentie meteen ingelogd en kan de verkoper direct een bericht sturen of bieden.

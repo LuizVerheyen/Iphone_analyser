@@ -15,14 +15,18 @@ const TYPES = {
 const LAN = new net.BlockList();
 for (const [ip, bits] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) LAN.addSubnet(ip, bits);
 for (const [ip, bits] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]]) LAN.addSubnet(ip, bits, 'ipv6');
-const NAMES = ['localhost', os.hostname().toLowerCase(), os.hostname().toLowerCase() + '.local'];
+const ME = os.hostname().toLowerCase();
+const NAMES = ['localhost', ME, ME + '.local'];
+
+// `tailscale serve` passes on the Host the phone used: <this PC>.<tailnet>.ts.net. Other ts.net names can belong to anyone.
+const isTailnet = host => host.startsWith(ME + '.') && /^[a-z0-9-]+\.ts\.net(?::\d+)?$/.test(host.slice(ME.length + 1));
 
 // Any other name can be a website that points its own domain at this PC (DNS rebinding).
 function allowedHost(host) {
   const m = /^(?:\[([^\]]+)\]|([^:]+))(?::\d+)?$/.exec(host);
   if (!m) return false;
   const name = m[1] || m[2], v = net.isIP(name);
-  return v ? LAN.check(name, 'ipv' + v) : NAMES.includes(name);
+  return v ? LAN.check(name, 'ipv' + v) : NAMES.includes(name) || isTailnet(name);
 }
 
 // URL path -> file on disk, or null. Only these places are ever served: the project root holds .env and data.json.
@@ -79,7 +83,8 @@ module.exports = ({ getData, history, startScrape, root = __dirname }) => {
 
     if (req.method === 'POST') {
       const { origin } = req.headers; // browsers always send it with a POST; another site must not start scrapes
-      if (origin !== undefined && origin.toLowerCase() !== 'http://' + host) return res.writeHead(403).end();
+      const scheme = isTailnet(host) ? 'https://' : 'http://'; // tailscale serve ends the HTTPS, so this server only sees http
+      if (origin !== undefined && origin.toLowerCase() !== scheme + host) return res.writeHead(403).end();
       if (p !== '/api/scrape') return res.writeHead(404).end();
       if (Date.now() - lastManual < COOLDOWN || startScrape() === false) return res.writeHead(429).end();
       lastManual = Date.now();

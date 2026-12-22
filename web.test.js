@@ -135,10 +135,12 @@ test('Host header: only this PC and private addresses', async t => {
   const get = await start(t);
   const status = async Host => (await get('/api/data', { Host })).status;
   const me = os.hostname();
-  for (const h of ['localhost', 'LOCALHOST:3000', '127.0.0.1:3000', '[::1]:3000', '10.0.0.5', '172.16.0.1', '172.31.255.255', '192.168.1.20:3000', '[fd12::1]:3000', '[fe80::1]', me, me.toUpperCase() + ':3000', me + '.local:3000']) {
+  for (const h of ['localhost', 'LOCALHOST:3000', '127.0.0.1:3000', '[::1]:3000', '10.0.0.5', '172.16.0.1', '172.31.255.255', '192.168.1.20:3000', '[fd12::1]:3000', '[fe80::1]', me, me.toUpperCase() + ':3000', me + '.local:3000',
+    me + '.tailabc123.ts.net', me + '.tailabc123.ts.net:443', me.toUpperCase() + '.TAILABC123.TS.NET']) {
     assert.strictEqual(await status(h), 200, h);
   }
-  for (const h of ['evil.com', '10.evil.com', '192.168.1.5.nip.io', 'localhost.evil.com', 'localhost:3000.evil.com', 'evil.com:3000', '8.8.8.8', '172.32.0.1', '0.0.0.0', '[2001:db8::1]', '[::ffff:8.8.8.8]', '[localhost]:3000:1', '@localhost', '']) {
+  for (const h of ['evil.com', '10.evil.com', '192.168.1.5.nip.io', 'localhost.evil.com', 'localhost:3000.evil.com', 'evil.com:3000', '8.8.8.8', '172.32.0.1', '0.0.0.0', '[2001:db8::1]', '[::ffff:8.8.8.8]', '[localhost]:3000:1', '@localhost', '',
+    'other.tailabc123.ts.net', me + '.ts.net', me + '..ts.net', me + '.a.b.ts.net', me + '.tailabc123.ts.net.evil.com', 'x' + me + '.tailabc123.ts.net']) {
     assert.strictEqual(await status(h), 403, h);
   }
   assert.strictEqual((await get('/', { Host: 'evil.com' })).status, 403);
@@ -149,8 +151,16 @@ test('Origin header: another site cannot start a scrape', async t => {
   let started = 0;
   const get = await start(t, { startScrape: () => { started++; } });
   const post = async Origin => (await get('/api/scrape', { method: 'POST', Host: '192.168.1.20:3000', Origin })).status;
-  for (const o of ['http://evil.com', 'null', '', 'http://192.168.1.20', 'http://192.168.1.20:3001', 'http://192.168.1.20:3000.evil.com']) assert.strictEqual(await post(o), 403, o);
+  for (const o of ['http://evil.com', 'null', '', 'http://192.168.1.20', 'http://192.168.1.20:3001', 'http://192.168.1.20:3000.evil.com', 'https://192.168.1.20:3000']) assert.strictEqual(await post(o), 403, o);
   assert.strictEqual(started, 0);
   assert.strictEqual(await post('http://192.168.1.20:3000'), 202);
   assert.strictEqual(started, 1);
+});
+
+test('Origin header over tailscale serve: https, and only our own name', async t => {
+  const get = await start(t);
+  const Host = os.hostname().toLowerCase() + '.tailabc123.ts.net';
+  const post = async Origin => (await get('/api/scrape', { method: 'POST', Host, Origin })).status;
+  for (const o of ['https://other.tailabc123.ts.net', 'https://evil.com', 'http://' + Host, 'https://' + Host + '.evil.com']) assert.strictEqual(await post(o), 403, o);
+  assert.strictEqual(await post('https://' + Host), 202);
 });
