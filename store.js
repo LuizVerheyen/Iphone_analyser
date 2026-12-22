@@ -134,4 +134,6 @@ async function save(db) {
   for (const id of alerted) savedAlerted.add(id);
 }
 
-module.exports = { load, save, history };
+const close = async () => pool?.close(); // for scripts that have to end by themselves
+
+module.exports = { load, save, close, history };

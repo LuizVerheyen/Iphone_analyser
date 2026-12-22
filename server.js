@@ -5,6 +5,7 @@ const os = require('os');
 const L = require('./lib');
 const store = require('./store');
 const web = require('./web');
+const push = require('./online/push');
 
 const PORT = +(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1'; // 0.0.0.0 = also reachable from phones on the home wifi
@@ -77,6 +78,8 @@ async function scrape(pages = FULL_PAGES) {
     if (pages === FULL_PAGES) db.lastScrape = now; // "still online" is judged against full scrapes only
     await save();
     console.log(`${now} ${pages === FULL_PAGES ? 'scrape' : 'quick scrape'} ok: ${fresh} new, ${Object.keys(db.listings).length} stored`);
+    // To the online version, only when SYNC_URL is set. Not awaited and never rejects. Not from daily.js, which exits right after.
+    if (require.main === module) push(db, store.history, { url: process.env.SYNC_URL, key: process.env.SYNC_KEY });
   } catch (e) {
     console.error('scrape failed:', e.message);
     await save().catch(e2 => console.error('save failed:', e2.message)); // keep whatever pages did arrive
