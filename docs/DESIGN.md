@@ -23,7 +23,6 @@ Repo, folder, Windows task and database keep their old names.
 | `public/js/map.js`, `css/map.css`, `js/map-style.js` | map |
 | `public/js/stats.js`, `css/stats.css` | analytics |
 
-The old root `index.html` is the behaviour reference. Leave it alone; it goes at release.
 
 ## API (frozen)
 
