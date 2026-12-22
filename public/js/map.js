@@ -2,7 +2,7 @@
 // The list never depends on the map: without WebGL, tiles or the library it shows every result.
 import { data, state, selectors, setFilter, isLive } from './state.js';
 import { esc, photoImg, eur, eurSigned, num, pct, plural, dayLabel, PART, modelName, storage, askingPrice, margin, bestRide } from './format.js';
-import { icon, node, skeleton, createSheet, emptyState, errorState, photoFallback, setText, wide } from './ui.js';
+import { icon, node, skeleton, createSheet, emptyState, errorState, photoFallback, setText, stylesheet, wide } from './ui.js';
 import { appear, reduced, spring } from './anim.js';
 import { theme } from './theme.js';
 import { noResults, activeFilters } from './filters.js';
@@ -142,10 +142,7 @@ const address = name => new URLSearchParams(location.hash.split('?')[1]).get(nam
 
 async function start() {
   try {
-    const css = node('<link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">');
-    const styled = new Promise((ok, no) => { css.onload = ok; css.onerror = () => no(new Error('maplibre-gl.css')); });
-    document.head.append(css);
-    [lib] = await Promise.all([import('/vendor/maplibre/maplibre-gl.mjs'), styled]);
+    [lib] = await Promise.all([import('/vendor/maplibre/maplibre-gl.mjs'), stylesheet('/vendor/maplibre/maplibre-gl.css')]);
     createMap();
   } catch (e) {
     console.error(e);
@@ -472,10 +469,10 @@ function renderLegend(max) {
   const dot = (cls, size = 12) => `<i class="map-dot ${cls}" style="width:${size}px;height:${size}px"></i>`;
   const line = (mark, text) => `<li><span>${mark}</span>${text}</li>`;
   const html = `<h3>Kleur: winst</h3><ul>
-      ${line(dot('is-top'), `vanaf ${eur(alertMinProfit)}`)}${line(dot('is-good'), `${eur(minProfit)} tot ${eur(alertMinProfit)}`)}${line(dot('is-low'), `minder dan ${eur(minProfit)}`)}
+      ${line(dot('is-top'), `vanaf ${eur(alertMinProfit)}`)}${minProfit < alertMinProfit ? line(dot('is-good'), `${eur(minProfit)} tot ${eur(alertMinProfit)}`) : ''}${minProfit ? line(dot('is-low'), `minder dan ${eur(minProfit)}`) : ''}
       ${line(dot('is-zero'), eur(0))}${line(dot('is-loss'), 'verlies')}</ul>
     <h3>Grootte: hoeveel winst</h3>
-    <div class="map-sizes num">${[0, minProfit, max].map((p, i) => `<span>${dot('is-size', Math.round(2 * radiusOf(p, max)))}${i === 2 ? 'vanaf ' : ''}${eur(p)}</span>`).join('')}</div>
+    <div class="map-sizes num">${[...new Set([0, minProfit, max])].map((p, i, all) => `<span>${dot('is-size', Math.round(2 * radiusOf(p, max)))}${i && i === all.length - 1 ? 'vanaf ' : ''}${eur(p)}</span>`).join('')}</div>
     <h3>Vorm</h3><ul>
       ${line(dot('is-glow'), 'goede deal: gloed en puls')}${line(dot('is-unknown', 11), 'open ring: bod of winst onbekend')}
       ${line(dot('is-risk', 18), 'gestreept: risico, kijk eerst na')}${line('<i class="map-dot is-cluster num">8</i>', 'aantal advertenties, rand = beste deal')}</ul>`;

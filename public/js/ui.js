@@ -19,6 +19,21 @@ export const photoFallback = host => host.addEventListener('error', e => {
   if (e.target.srcset) e.target.removeAttribute('srcset'); else e.target.remove();
 }, true);
 
+// A stylesheet that is only needed now and then. Resolves when it is there, so nothing shows without its styles.
+const sheets = {};
+export const stylesheet = href => sheets[href] ??= new Promise((ok, no) => {
+  const css = node(`<link rel="stylesheet" href="${href}">`);
+  css.onload = ok;
+  css.onerror = () => { css.remove(); delete sheets[href]; no(new Error(href)); };
+  [...document.querySelectorAll('link[rel="stylesheet"]')].at(-1).after(css); // later than base.css, so it can overrule it
+});
+// Runs work() with the button marked busy; a second click meanwhile does nothing.
+export async function busy(button, work) {
+  if (button.getAttribute('aria-busy') === 'true') return;
+  for (const a of ['aria-busy', 'aria-disabled']) button.setAttribute(a, 'true');
+  try { await work(); } finally { for (const a of ['aria-busy', 'aria-disabled']) button.removeAttribute(a); }
+}
+
 export const wide = matchMedia('(min-width: 1024px)');
 // "Toon op kaart" also opens the panel (?ad=), except below 1024px: there it is a sheet that would cover the map.
 export const mapHref = id => `#/kaart?${wide.matches ? 'ad' : 'toon'}=${encodeURIComponent(id)}`;

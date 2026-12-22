@@ -1,0 +1,59 @@
+/* Login screens (js/login.js), start-up steps (js/steps.js) and the account sheet (js/account.js). Loaded with the first of them. */
+body[data-screen] { padding: 0; }
+body[data-screen] > :is(.skip, .nav, .shell, #main) { display: none; }
+.auth { display: flex; max-width: none; min-height: 100dvh; padding: max(var(--s32), env(safe-area-inset-top, 0px)) var(--gut) max(var(--s32), env(safe-area-inset-bottom, 0px)); }
+.auth-col { width: 100%; max-width: 360px; margin: auto; } /* auto margins: centred, and still reachable when the keyboard leaves less room */
+.auth-brand { display: grid; justify-items: center; gap: var(--s8); margin-bottom: var(--s32); font-size: var(--fs-20); font-weight: 600; letter-spacing: -.02em; }
+.auth-brand svg { width: 64px; height: 64px; }
+.logo-phone { stroke: var(--text); } .logo-gap { stroke: var(--bg); } .logo-line:not(.logo-gap), .logo-head { stroke: var(--profit); }
+.auth h1, .tg h2, .account h3 { font-size: var(--fs-20); outline: none; }
+.auth-step { margin-bottom: var(--s4); color: var(--text-2); font-size: var(--fs-13); }
+.auth-text { margin-top: var(--s8); color: var(--text-2); font-size: var(--fs-14); }
+.auth form { display: grid; gap: var(--s16); margin-top: var(--s16); }
+.auth-small { color: var(--text-2); font-size: var(--fs-13); }
+.auth-error, .place-error, .place-note { font-size: var(--fs-14); }
+:is(.auth-error, .place-error, .place-note):empty { position: absolute; } /* stays in the page as a live region, takes no row */
+.auth-go { width: 100%; min-height: 48px; border-color: var(--profit); background: var(--profit); color: var(--ink-on); font-size: var(--fs-16); font-weight: 600; } /* the only green that is not profit, see DESIGN.md */
+.auth-go:hover { background: color-mix(in srgb, var(--profit) 90%, var(--text)); }
+.auth-second { width: 100%; min-height: 48px; margin-top: var(--s8); font-size: var(--fs-16); }
+h1 + .auth-go { margin-top: var(--s24); }
+.auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s4); margin: var(--s12) calc(-1 * var(--s12)) 0; }
+.auth-links:empty { display: none; }
+.auth-links .btn { min-height: 44px; padding: 0 var(--s12); }
+
+:is(.auth, .account) .field-box { height: 44px; }
+:is(.auth, .account) :is(input, select) { font-size: var(--fs-16); } /* below 16px iOS zooms in on focus */
+.field-box:has([aria-invalid="true"]) { border-color: var(--bad); }
+:is(.auth, .account) button:not([aria-busy]) > .i:has([href="#i-refresh"]) { display: none; } /* the spinner shows only while waiting */
+
+/* Places */
+.places, .places-list, .place { display: grid; gap: var(--s16); }
+.places { justify-items: start; }
+.places-list { width: 100%; }
+.places-list:empty { display: none; }
+.place { position: relative; gap: var(--s12); }
+.place + .place { padding-top: var(--s16); border-top: 1px solid var(--line); }
+.place-top { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: end; gap: var(--s8); }
+.place-top .btn { width: 44px; min-height: 44px; }
+.place-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s8); }
+.place-note { color: var(--warn); }
+
+/* Telegram instructions */
+.tg { margin-top: var(--s16); }
+.tg h2 { font-size: var(--fs-16); }
+.tg form { position: relative; display: grid; gap: var(--s12); margin-top: var(--s8); }
+.tg .btn { min-height: 48px; }
+.tg code { padding: 1px 5px; border-radius: 4px; background: var(--sunken); font-size: .9em; overflow-wrap: anywhere; }
+
+/* Account sheet */
+.account form { display: grid; gap: var(--s24); margin-top: var(--s16); }
+.account .tg form { gap: var(--s12); margin-top: var(--s8); }
+.account h3 { font-size: var(--fs-16); }
+.account section > h3 { margin-bottom: var(--s12); }
+.account-email { overflow-wrap: anywhere; }
+.account-telegram { margin-top: var(--s24); padding-top: var(--s24); border-top: 1px solid var(--line); }
+.account-telegram > .auth-text { margin-top: 0; }
+.account-buttons { display: flex; flex-wrap: wrap; gap: var(--s8); margin: var(--s12) 0 var(--s8); }
+.account .sheet-foot { position: relative; flex-wrap: wrap; }
+.account .sheet-foot .btn { flex: 1; }
+.account .sheet-foot .auth-error:not(:empty) { flex-basis: 100%; }

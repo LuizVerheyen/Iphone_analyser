@@ -107,7 +107,7 @@ function parts(l) {
      ${l.model ? '' : `<p class="deal-title muted">${esc(l.title)}</p>`}
      <p class="deal-price num"><span><span class="sr">Vraagprijs: </span>${askingPrice(l)}</span>${icon('arrow-right', 'i--sm')}<span class="muted"><span class="sr">Verkoop: </span>${l.sellPrice == null ? 'verkoop onbekend' : eur(l.sellPrice)}</span></p>
      <div class="deal-tags">${tags}</div>
-     <div class="deal-meta num"><span>${icon('car', 'i--sm')}${ride ? `<span>${ride.min} min · ${ride.km} km <span class="muted">vanaf ${esc(ride.home)}</span></span>` : 'Rijtijd onbekend'}</span>
+     <div class="deal-meta num">${!Object.keys(l.rides).length ? '' : `<span>${icon('car', 'i--sm')}${ride ? `<span>${ride.min} min · ${ride.km} km <span class="muted">vanaf ${esc(ride.home)}</span></span>` : 'Rijtijd onbekend'}</span>`}
        <span class="muted">${icon('pin', 'i--sm')}<span>${esc(l.city || 'Plaats onbekend')} · ${dayLabel(l.posted)}</span></span></div>`,
     (url ? `<a class="btn btn--icon" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Open advertentie" data-tip="Open advertentie">${icon('external')}</a>` : '')
     + (l.lat && l.lon ? `<a class="btn btn--icon" href="${mapHref(l.id)}" aria-label="Toon op kaart" data-tip="Toon op kaart">${icon('map')}</a>` : ''),

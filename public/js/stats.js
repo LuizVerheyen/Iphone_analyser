@@ -226,7 +226,7 @@ function renderDistribution(list) {
     grow(bar, at(totals[i]));
   });
   setHtml(part.x, bins.map((_, i) => i && i % 2 === 0 ? `<span style="left:${i / bins.length * 100}%">${eur(edge(i))}</span>` : '').join(''));
-  setHtml(part.el.querySelector('.st-legend'), BANDS.map(b => `<li><i class="st-${b}"></i>${esc(names[b])}</li>`).join(''));
+  setHtml(part.el.querySelector('.st-legend'), BANDS.filter(b => !(b === 'low' && !config.minProfit) && !(b === 'good' && config.minProfit >= config.alertMinProfit)).map(b => `<li><i class="st-${b}"></i>${esc(names[b])}</li>`).join(''));
   table(part, ['Winst', 'Advertenties', 'Verdeling'], bins.map((_, i) => [binName(i), num(totals[i]), split[i] || DASH]));
 }
 

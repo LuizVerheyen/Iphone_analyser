@@ -19,17 +19,56 @@
 <meta name="apple-mobile-web-app-title" content="PhoneDeals">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&display=swap" media="print" onload="this.media='all'"> <!-- print first: the font must not hold up the first paint -->
+<script src="/vendor/motion.js" defer></script>
+<script type="module" src="/js/main.js"></script>
+</head>
+<body>
+<!-- Loading screen: first in the page and complete in itself, so it is there at the first paint. js/boot.js ends it; the times there match these keyframes. -->
+<div id="boot">
+<style>
+  html:has(#boot) { overflow: hidden; background: #fff; }
+  html[data-theme="dark"]:has(#boot) { background: #000; }
+  body:has(> #boot:not(.is-leaving)) > :not(#boot) { visibility: hidden; } /* nothing behind it can get the focus */
+  #boot { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; background: #fff; color: #141816; font: 16px/1.5 system-ui, sans-serif; }
+  [data-theme="dark"] #boot { background: #000; color: #f1f3f2; }
+  #boot.is-leaving { pointer-events: none; }
+  #boot .logo-phone { stroke: #141816; } [data-theme="dark"] #boot .logo-phone { stroke: #f1f3f2; }
+  #boot .logo-line, #boot .logo-head { stroke: #047857; } [data-theme="dark"] #boot :is(.logo-line, .logo-head) { stroke: #34d399; }
+  #boot .logo-gap { stroke: #fff; } [data-theme="dark"] #boot .logo-gap { stroke: #000; }
+  #boot [role="status"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #boot [role="alert"] { position: absolute; top: calc(50% + 84px); left: 24px; right: 24px; text-align: center; }
+  #boot p { margin: 0 0 12px; }
+  #boot button { min-height: 44px; padding: 0 16px; border: 1px solid; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  @media (prefers-reduced-motion: no-preference) {
+    #boot:not([data-late]) .logo-line { stroke-dasharray: 1 2; animation: boot-line 1850ms infinite; }
+    #boot:not([data-late]) .logo-head { animation: boot-head 1850ms infinite; }
+    #boot:not([data-late]) .logo-arrow { animation: boot-fade 1850ms infinite; }
+  }
+  /* 1.1 s line, 0.2 s head, 0.35 s complete, 0.2 s fade. The offset starts past 1: at 1 the round cap shows as a dot. */
+  @keyframes boot-line { 0% { stroke-dashoffset: 1.05; animation-timing-function: ease-in-out; } 59.46%, 100% { stroke-dashoffset: 0; } }
+  @keyframes boot-head { 0%, 59.45% { opacity: 0; stroke-dasharray: 0 2; stroke-dashoffset: -.5; } 59.46% { opacity: 1; stroke-dasharray: 0 2; stroke-dashoffset: -.5; animation-timing-function: ease-out; } 70.27%, 100% { opacity: 1; stroke-dasharray: 1 2; stroke-dashoffset: 0; } }
+  @keyframes boot-fade { 0%, 89.19% { opacity: 1; } 100% { opacity: 0; } }
+</style>
+<svg width="120" height="120" viewBox="0 0 512 512" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g class="logo-phone"><rect x="146" y="76" width="220" height="360" rx="46" stroke-width="22"/><path d="M228 116h56" stroke-width="16"/></g>
+  <g class="logo-arrow"><path class="logo-line logo-gap" pathLength="1" d="M92 368l108-92 62 50 150-152" stroke-width="66"/><path class="logo-line" pathLength="1" d="M92 368l108-92 62 50 150-152" stroke-width="32"/><path class="logo-head" pathLength="1" d="M330 168h88v88" stroke-width="32"/></g>
+</svg>
+<p role="status">PhoneDeals wordt geladen</p>
+<div role="alert" hidden><p>PhoneDeals laadt niet. Controleer je verbinding.</p><button type="button" onclick="location.reload()">Pagina herladen</button></div>
+<script>
+  // Only when js/main.js never starts: it stops this timer.
+  var bootTimer = setTimeout(function () { var b = document.getElementById('boot'); b.dataset.late = ''; b.querySelector('[role="alert"]').hidden = false; }, 20000);
+</script>
+</div>
+<noscript><style>#boot { display: none !important; } body > * { visibility: visible !important; }</style></noscript>
+<!-- After the loading screen: a stylesheet holds up everything below it. -->
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/deals.css">
 <link rel="stylesheet" href="/css/detail.css">
 <link rel="stylesheet" href="/css/map.css">
 <link rel="stylesheet" href="/css/stats.css">
-<script src="/vendor/motion.js" defer></script>
-<script type="module" src="/js/main.js"></script>
-</head>
-<body>
 <!-- Icons: 24px grid, one stroke width (set in .i). Use with icon('name') from ui.js. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.6 3H5a2 2 0 0 0-2 2v7.6a2 2 0 0 0 .6 1.4l7 7a2 2 0 0 0 2.8 0l7.6-7.6a2 2 0 0 0 0-2.8l-7-7a2 2 0 0 0-1.4-.6z"/><path d="M8 8h.01"/></symbol>
@@ -67,6 +106,9 @@
   <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
   <symbol id="i-euro" viewBox="0 0 24 24"><path d="M18.5 6.5a7.5 7.5 0 1 0 0 11M3.5 10.2h10M3.5 13.8h8.5"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20 20 4"/></symbol>
 </svg>
 
 <button type="button" class="btn skip" id="skip">Naar de inhoud</button>
@@ -83,6 +125,7 @@
   <div class="status" id="status"><span class="dot" id="dot"></span><span id="statusText">Laden…</span></div>
   <div id="themeSlot"></div>
   <button type="button" class="btn btn--icon" id="refresh" aria-label="Vernieuwen" data-tip="Nu nieuwe advertenties ophalen"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+  <button type="button" class="btn btn--icon" id="account" aria-label="Account" aria-haspopup="dialog" data-tip="Account" hidden><svg class="i" aria-hidden="true"><use href="#i-user"/></svg></button>
   <span class="sr" role="status" id="announce"></span>
 </header>
 

@@ -1,5 +1,6 @@
 // Detail panel of one ad. Works from every view: openDetail(id, { from }) and closeDetail().
 import { data, isLive, selectors, subscribe } from './state.js';
+import { api } from './session.js';
 import { esc, httpsUrl, photoImg, eur, eurSigned, pct, plural, isoDay, dayLabel, ago, PART, modelName, storage, askingPrice, margin } from './format.js';
 import { createSheet, emptyState, icon, mapHref, photoFallback, skeleton, wide } from './ui.js';
 
@@ -87,7 +88,7 @@ function render() {
   paint('risks', found.length ? `<h3>Let op</h3><ul>${found.map(r => `<li><span class="${r.tone}">${icon(r.icon)}</span><div><b class="${r.tone}">${r.label}</b><p>${r.text}</p></div></li>`).join('')}</ul>` : '');
   paint('sum', sumHtml(l));
   paint('about', l.description ? `<h3>Beschrijving</h3><p>${esc(l.description)}</p>` : '');
-  paint('rides', `<h3>Rijtijd</h3><dl class="detail-rows num">${Object.entries(l.rides).map(([home, r]) => row(`Vanaf ${esc(home)}`, r ? `${r.min} min · ${r.km} km` : 'onbekend')).join('')}</dl>
+  paint('rides', !Object.keys(l.rides).length ? '' : `<h3>Rijtijd</h3><dl class="detail-rows num">${Object.entries(l.rides).map(([home, r]) => row(`Vanaf ${esc(home)}`, r ? `${r.min} min · ${r.km} km` : 'onbekend')).join('')}</dl>
     <p class="detail-hint">Een schatting op basis van de afstand in vogelvlucht.</p>`);
   const day = iso => dayLabel(isoDay(new Date(iso)));
   paint('seen', `<h3>Gezien</h3><dl class="detail-rows num">${row('Eerst gezien', day(l.firstSeen))}${row('Laatst gezien', ago(l.lastSeen))}</dl>`);
@@ -141,8 +142,8 @@ async function loadHistory(l) {
   historyKey = key;
   let html;
   try {
-    const res = await fetch(`/api/history?id=${encodeURIComponent(l.id)}`, { signal: AbortSignal.timeout(15e3) });
-    if (!res.ok) throw new Error(`/api/history: ${res.status}`);
+    const res = await api(`/app/history?id=${encodeURIComponent(l.id)}`, { timeout: 15e3 });
+    if (!res.ok) throw new Error(`/app/history: ${res.status}`);
     html = historyHtml(await res.json(), l);
   } catch {
     html = `<p class="detail-note">${icon('alert', 'i--sm')}Het prijsverloop laden lukt niet.</p><button type="button" class="btn" data-history>Opnieuw proberen</button>`;

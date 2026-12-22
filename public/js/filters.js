@@ -3,6 +3,7 @@
 import { state, data, setFilter, clearFilters, selectors, TABS, SORTS, RIDES } from './state.js';
 import { esc, eur, dayLabel, plural } from './format.js';
 import { node, icon, segmented, setText, createSheet, emptyState } from './ui.js';
+import { mode } from './session.js';
 import { themeControl } from './theme.js';
 
 const optionsHtml = list => list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
@@ -61,13 +62,17 @@ export function updateFilters() {
     const steps = new Set([data.config.minProfit, data.config.alertMinProfit, 150, 200, 300, +state.minProfit]);
     fill(controls.minProfit, [['', 'Elke winst'], ...[...steps].filter(n => n > 0).sort((a, b) => a - b).map(n => [String(n), `≥ ${eur(n)}`])]);
     const homes = data.config.homes;
-    fill(controls.from, [['any', `vanaf ${homes.join(' of ')}`], ...homes.map(h => [h, `vanaf ${h}`])]);
+    const all = homes.join(' of ');
+    fill(controls.from, [['any', mode === 'online' && all.length > 40 ? 'vanaf elk adres' : `vanaf ${all}`], ...homes.map(h => [h, `vanaf ${h}`])]);
+    // Without places there is no travel time to filter or sort on.
+    controls.maxMin.closest('.field').hidden = !homes.length;
+    fill(controls.sort, homes.length ? SORTS : SORTS.filter(([v]) => v !== 'ride'));
   }
   for (const [key, c] of Object.entries(controls)) {
     if (key === 'q' && (typing || c === document.activeElement)) continue;
     if (c.value !== state[key]) c.value = state[key];
   }
-  controls.from.closest('.field').hidden = !state.maxMin;
+  controls.from.closest('.field').hidden = !state.maxMin || (mode === 'online' && data?.config.homes.length === 1);
   for (const [v] of TABS) tabs.count(v, data ? selectors.tab(v).length : '');
   tabs.set(state.view); // after the counts: it measures
 

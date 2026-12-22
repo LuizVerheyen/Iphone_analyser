@@ -183,6 +183,9 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
 @media (width >= 1024px) { .shell.glass { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 @media (width < 360px) { .brand span { display: none; } }
+/* Online the bar has one button more: something goes before it touches the rest. */
+@media (width < 390px) { .shell:has(#account:not([hidden])) .brand span { display: none; } }
+@media (641px <= width < 700px) { .shell:has(#account:not([hidden])) #statusText { display: none; } }
 
 /* Filter bar */
 .filter-bar { display: flex; flex-wrap: wrap; gap: var(--s8); }

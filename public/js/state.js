@@ -1,5 +1,6 @@
 // Filters, data and everything derived from them. No DOM.
 import { bestRide } from './format.js';
+import { api, mode, whoami } from './session.js';
 
 const STORE = 'iphone-deals-filters'; // same key as the old page, so saved filters survive
 export const TABS = [['deals', 'Goede deals'], ['bids', 'Biedkansen'], ['broken', 'Kapot'], ['working', 'Werkend'], ['all', 'Alles']];
@@ -21,7 +22,7 @@ function saved() {
 }
 
 export const state = { ...DEFAULTS, ...saved() };
-export let data = null;       // last good answer of /api/data
+export let data = null;       // last good answer of /app/data
 export let loadError = false; // true from a failed load until the next good one
 export const status = () => loadError ? 'error' : !data ? 'loading' : data.running ? 'busy' : 'ok';
 
@@ -38,20 +39,27 @@ export function setFilter(patch) {
   try { localStorage.setItem(STORE, JSON.stringify(keep)); } catch { /* storage full or blocked: filters still work this visit */ }
   emit('filter');
 }
+export function forgetFilters() { try { localStorage.removeItem(STORE); } catch { /* storage blocked: nothing was saved */ } }
 export const clearFilters = () => setFilter({ model: '', maxMin: '', q: '', minProfit: '', day: null });
 
 // Loading: one request at a time and one timer, fast while the server scrapes.
 let inflight = null, timer;
 export const load = () => inflight ??= request().finally(() => { inflight = null; schedule(); });
+// After a change of the settings: an answer that is already on its way was made with the old ones.
+export async function reload() { await inflight; return load(); }
 function schedule() {
   clearTimeout(timer);
+  if (mode === 'out') return;
   timer = setTimeout(load, data?.running ? 5e3 : 5 * 60e3);
 }
 async function request() {
   try {
-    const res = await fetch('/api/data', { signal: AbortSignal.timeout(30e3) });
+    if (!mode) { await whoami(); if (mode !== 'out') emit('session'); }
+    if (mode === 'out') return; // session.js has told the shell
+    const res = await api('/app/data');
+    if (mode === 'out') return;
     const json = res.ok ? await res.json() : null;
-    if (!Array.isArray(json?.listings)) throw new Error(`/api/data: ${res.status}`);
+    if (!Array.isArray(json?.listings)) throw new Error(`/app/data: ${res.status}`);
     data = json;
     loadError = false;
   } catch {
@@ -60,12 +68,15 @@ async function request() {
   }
   if (state.from !== 'any' && !data.config.homes.includes(state.from)) state.from = 'any';
   if (state.model && data.listings.length && !data.listings.some(l => l.model === state.model)) state.model = '';
+  if (!data.config.homes.length) { state.maxMin = ''; if (state.sort === 'ride') state.sort = 'profit'; } // no places, no travel times
+  // The limit for a message can be below the minimum profit: the colour bands need them in order.
+  data.config.alertMinProfit = Math.max(data.config.alertMinProfit, data.config.minProfit);
   emit('data');
 }
 // -> 'started' | 'cooldown' | 'failed' | 'offline'
 export async function scrape() {
   let res;
-  try { res = await fetch('/api/scrape', { method: 'POST' }); } catch { return 'offline'; }
+  try { res = await api('/app/scrape', { method: 'POST' }); } catch { return 'offline'; }
   if (res.status === 429) return 'cooldown';
   if (!res.ok) return 'failed';
   if (data) { data.running = true; emit('status'); schedule(); } else load();

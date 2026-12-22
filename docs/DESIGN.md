@@ -1,6 +1,6 @@
 # PhoneDeals: design and frontend contract
 
-Dashboard for one user who resells repaired iPhones. UI language: Dutch (Belgium). Name in the UI: **PhoneDeals**.
+Dashboard for people who resell repaired iPhones: one user on the own PC, or several with an account online (`docs/ONLINE.md`). UI language: Dutch (Belgium). Name in the UI: **PhoneDeals**.
 Repo, folder, Windows task and database keep their old names.
 
 ## Hard rules
@@ -18,18 +18,22 @@ Repo, folder, Windows task and database keep their old names.
 | File | Owner task |
 |---|---|
 | `server.js`, `web.js`, `store.js`, `*.test.js`, `package.json` | server |
-| `public/index.html`, `css/tokens.css`, `css/base.css`, `js/main.js`, `js/state.js`, `js/format.js`, `js/ui.js`, `js/theme.js`, `js/anim.js`, `js/filters.js` | foundation |
+| `public/index.html`, `css/tokens.css`, `css/base.css`, `js/main.js`, `js/state.js`, `js/format.js`, `js/ui.js`, `js/theme.js`, `js/anim.js`, `js/filters.js`, `js/session.js`, `js/boot.js` | foundation |
 | `public/js/deals.js`, `js/detail.js`, `css/deals.css`, `css/detail.css` | cards |
 | `public/js/map.js`, `css/map.css`, `js/map-style.js` | map |
 | `public/js/stats.js`, `css/stats.css` | analytics |
+| `public/js/login.js`, `js/steps.js`, `js/account.js`, `js/settings.js`, `css/account.css` | accounts, online only, loaded when needed |
 
 
-## API (frozen)
+## API
 
-- `GET /api/data` -> `{ lastScrape, running, config: { homes: ["Naam", ...], minProfit, sellFactor, alertMinProfit, ... }, listings }`.
+The same paths locally and online. Accounts, settings and Telegram exist online only: see `docs/ONLINE.md`.
+
+- `GET /app/me` -> `{ mode: "local" }`, or `{ mode: "online", user }`, or 401 when nobody is signed in.
+- `GET /app/data` -> `{ lastScrape, running, config: { homes: ["Naam", ...], minProfit, sellFactor, alertMinProfit, ... }, listings }`.
   `homes` is a list of names; coordinates never leave the server. Listing fields: see `evaluate()` in `lib.js` plus `scrapeListings()` in `server.js`.
-- `GET /api/history?id=<listing id>` -> `[{ at: ISO, price, priceType }]`, oldest first, `[]` when unknown.
-- `POST /api/scrape` -> 202, or 429 during the cooldown.
+- `GET /app/history?id=<listing id>` -> `[{ at: ISO, price, priceType }]`, oldest first, `[]` when unknown.
+- `POST /app/scrape` -> 202, or 429 during the cooldown. Local only: online the refresh button calls `load()`.
 - Static: `/` = `public/index.html`, `/css/*`, `/js/*`, `/vendor/motion.js`, `/vendor/maplibre/<file>`, `/app.ico`.
 
 ## Module contract
@@ -48,7 +52,7 @@ entrance animations do not replay, open panels, previews, focus and scroll posit
 ## Look
 
 Calm, dense where you compare, roomy around it. Emerald belongs to profit only: it is never decoration. Primary buttons are ink
-(near-black on light, near-white on dark). No gradients behind text. Glass (blur 20px, 72-80% surface) only for things that float over content:
+(near-black on light, near-white on dark). One exception: the main button of the login screens and the start-up steps is green (`.auth-go`, `--profit`). No gradients behind text. Glass (blur 20px, 72-80% surface) only for things that float over content:
 top bar, bottom navigation, map controls, map preview.
 
 Type: Geist (Google Fonts, `display=swap`, system fallback), 400/500/600. Tabular figures for every number.
@@ -86,11 +90,19 @@ Motion tokens: fast 120 ms, base 220 ms, slow 360 ms; ease `cubic-bezier(.2,.8,.
 Themes: `data-theme="light|dark"` on `<html>`, set by a tiny inline script before first paint. Choice `system|light|dark` in localStorage
 `phonedeals-theme`; `system` follows the OS live. The toggle is a three-way segmented control with a sliding thumb. Theme changes dispatch `themechange` on `document`.
 
+## Loading screen
+
+`#boot`, first in `<body>`, with its style, SVG and script inline: it shows before any stylesheet arrives. The stylesheet links stand after it in the body, because a stylesheet blocks only what follows it.
+The order of the links matters, so add a stylesheet from JavaScript with `stylesheet(href)`, which puts it after the last one.
+The phone stands still; the green line draws itself with a gap in the outline around it, the arrow head follows, one round takes 1.85 s. `booted()` lets the running line finish, fades the screen and removes it.
+It ends on data, on 401 and on an error. After 20 s without a started app it shows "PhoneDeals laadt niet. Controleer je verbinding." with a reload button. With reduced motion the icon is complete and still.
+Online there is a Content-Security-Policy: scripts and `on...=""` handlers work only when they stand in `index.html` itself. In HTML that JavaScript builds, use `addEventListener`.
+
 ## Layout
 
 - >= 1024px: 72px icon rail with labels on the left (Deals, Kaart, Analyse; sliding active indicator; theme and refresh at the bottom). Content max 1440px.
 - 641-1023px: the same destinations in the top bar.
-- <= 640px: top bar with brand, status and refresh; glass bottom navigation with safe-area inset.
+- <= 640px: top bar with brand, status and refresh (online also the account button; below 390px the name goes, from 641 to 699px the status text); glass bottom navigation with safe-area inset.
 - Hash routes `#/deals`, `#/kaart`, `#/analyse`; `?ad=<id>` opens the detail panel, so Back closes it.
 - Filter bar shared by all views, one row from 1500px, tabs on their own row below that or when a travel time is set (a select is always as wide as its longest option): tabs (Goede deals, Biedkansen, Kapot, Werkend, Alles, with counts), model, minimum profit, travel time + from,
   search, sort. On mobile: tabs scroll, search stays, the rest sits behind a "Filters" button with a count, in a bottom sheet. Active filters as removable chips.
@@ -146,6 +158,9 @@ Live listings, follows the shared filters, sample sizes always visible. Hand-mad
 ## States
 
 Skeletons in the shape of the content. Empty: what is filtered out and one button to clear. Error: "Server niet bereikbaar", last data stays, retry button.
+No places set (`config.homes` is empty): travel time is left out everywhere, with the filter, the sorting "Dichtstbij" and the "Rijtijd" section. With one place the "vanaf" select is hidden (online only).
+Session over (401) or signed out: `signOut()` reloads the page when there was data, so none stays in memory or behind Back, and the login screen opens.
+`body[data-screen]` (`login`, `steps`) hides the shell while one of those screens is open.
 
 ## Foundation reference
 
@@ -174,12 +189,12 @@ Headings: the shell has the `<h1>`, a view starts at `<h2>`. `document.body.data
 | `data`, `loadError` | live bindings; `data` is `null` until the first good load |
 | `status()` | `'loading'`, `'ok'`, `'busy'` (server scrapes) or `'error'` |
 | `setFilter(patch)`, `clearFilters()` | invalid values are ignored; clear leaves tab, sorting and `from` alone |
-| `subscribe(fn)` -> unsubscribe | `fn('data' / 'filter' / 'status')`; for shell parts, views get `update()` |
+| `subscribe(fn)` -> unsubscribe | `fn('data' / 'filter' / 'status' / 'session')`; for shell parts, views get `update()` |
 | `selectors.live()` | every live ad, no filters |
 | `selectors.tab(view = state.view)` | all filters except `day`: for tab counts and the chart per day |
 | `selectors.filtered()` | all filters, sorted |
 | `selectors.inTab(list, view)`, `selectors.byId(id)`, `isLive(l)` | `byId` gives `null` when unknown |
-| `load()`, `scrape()` | the shell calls these |
+| `load()`, `scrape()`, `reload()`, `forgetFilters()` | the shell calls these. The first `load()` asks `/app/me` before the data. `reload()` = the data again after the settings changed |
 | `TABS`, `SORTS`, `RIDES` | `[[value, label], ...]` |
 
 Results are cached and shared: copy (`[...list]`) before you sort. The minimum profit does not apply to the tab `bids`.
@@ -195,10 +210,12 @@ Results are cached and shared: copy (`[...list]`) before you sort. The minimum p
 
 | Export | |
 |---|---|
-| `icon(name, cls)` | HTML string. `cls`: `i--sm` = 16px. Names: tag map chart sun moon monitor refresh search filter sort close check chevron-down chevron-right arrow-right external plus minus reset expand collapse list layers table alert info car pin phone clock calendar wrench trend euro lock |
+| `icon(name, cls)` | HTML string. `cls`: `i--sm` = 16px. Names: tag map chart sun moon monitor refresh search filter sort close check chevron-down chevron-right arrow-right external plus minus reset expand collapse list layers table alert info car pin phone clock calendar wrench trend euro lock user eye eye-off |
 | `node(html)` | first element of an HTML string |
 | `setText(el, text)` | leaves the DOM alone when the text is the same |
 | `photoFallback(host)` | photos in `host` that do not load: first the small one, then the phone icon behind it |
+| `stylesheet(href)` | promise; adds a stylesheet once, after the last one |
+| `busy(button, work)` | blocks the button and shows it is working until the promise `work` is done |
 | `wide`, `mapHref(id)` | the 1024px media query; the "Toon op kaart" address for this width (render again when `wide` changes) |
 | `segmented({ label, options: [{ value, label, icon?, count? }], value, onChange, iconsOnly })` | `{ el, set(value), count(value, n) }` |
 | `slideTo(host, target)` | moves `host`'s child `<span class="slide">` under `target`; `host` needs `position: relative` |
@@ -222,6 +239,12 @@ Attributes that work anywhere: `data-tip="text"` (tooltip on hover and focus; ad
 All of them jump to the end state with reduced motion, in a hidden tab or without Motion. Never put `opacity: 0` in CSS and count on an animation.
 
 `theme()` -> `'light' | 'dark'`, `setTheme('system' | 'light' | 'dark')`; event `themechange` on `document` with `{ theme }`.
+
+### session.js, boot.js, settings.js
+
+`mode` (`null`, `'local'`, `'online'`, `'out'`) and `me` are live bindings. `api(path, { method, body, timeout })` = fetch for `/app/*`; a 401 while online signs out. `send(path, options)` -> `{ error, home }`, `error` empty when it worked.
+`saveSettings(patch)` sends all settings; use what comes back in `me`, the server can raise `alertMinProfit`. `booted()` ends the loading screen, `logo` is a copy of its SVG.
+`errorText(code)`, `homesEditor()` and `telegramSetup()` are shared by the start-up steps and the account sheet.
 
 ### Classes and variables
 
