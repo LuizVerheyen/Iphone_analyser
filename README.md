@@ -198,6 +198,8 @@ Stappen met **(jij)** kan alleen de eigenaar doen: ze vragen een account, een wa
 
 1. **(jij)** Regel de toestemming van 2dehands.
 2. **(jij)** Kijk in je Hostinger-account of je het gratis plan te zien krijgt. Niet elk account krijgt het. Het duurt 12 maanden, en de site gaat slapen na 7 dagen zonder bezoek.
+
+   **Kijk ook eerst of je PocketBase kan maken.** Volgens [Hostinger](https://www.hostinger.com/support/hostinger-free-plan-limits-and-whats-included/) hoort er één PocketBase-database bij het gratis plan. De [hulppagina over PocketBase](https://www.hostinger.com/support/how-to-add-a-pocketbase-backend-to-a-website-at-hostinger/) beschrijft het menu **Websites > Manage site > Databases**, maar vraagt een Web- of Cloudplan en zegt dat PocketBase stap voor stap wordt uitgerold (gelezen op 22 december 2026). Zie je dat menu nog niet, maak dan enkel de site (stap 3 en 4) en kijk of op de kaart PocketBase de knop **Create** staat. Ontbreekt die, stop dan en vraag het aan Hostinger: zonder PocketBase werkt de online versie niet.
 3. Maak een zip van de code. Zo gaan `.env`, `export/` en `node_modules/` nooit mee, want alleen bestanden uit git komen erin:
 
    ```powershell
@@ -209,7 +211,7 @@ Stappen met **(jij)** kan alleen de eigenaar doen: ze vragen een account, een wa
 5. **(jij)** Vul alle omgevingsvariabelen hierboven in, behalve de twee van de beheerder als je die nog niet hebt.
 6. **(jij)** Maak PocketBase: **Websites > Manage site > Databases > PocketBase > Create**. Bewaar het e-mailadres en een lang, uniek wachtwoord in je wachtwoordbeheerder. Het wachtwoord wordt maar één keer getoond.
 
-   Kijk dit na **voor je de rest doet**. Volgens [Hostinger](https://www.hostinger.com/support/hostinger-free-plan-limits-and-whats-included/) hoort er één PocketBase-database bij het gratis plan. De [hulppagina over PocketBase](https://www.hostinger.com/support/how-to-add-a-pocketbase-backend-to-a-website-at-hostinger/) beschrijft dit menu, maar vraagt een Web- of Cloudplan en zegt dat PocketBase stap voor stap wordt uitgerold (gelezen op 22 december 2026). Ontbreekt de knop, of krijg je fout 422, dan heeft je account het nog niet: vraag het aan Hostinger. Zonder PocketBase werkt de online versie niet.
+   Krijg je hier fout 422, dan heeft je account PocketBase nog niet. Stop dan en vraag het aan Hostinger.
 7. **(jij)** Vul `PB_SUPERUSER_EMAIL` en `PB_SUPERUSER_PASSWORD` in en start de app **meteen**. Een nieuwe PocketBase laat iedereen accounts maken tot onze app ze bij de eerste start dichtzet. In de log (volgens Hostinger: het dashboard van de site, **Runtime Logs**) hoort te staan: `ready, 0 ads loaded`. Bij elke nieuwe versie begint die log opnieuw.
 8. **(jij)** Open `https://<je-site>/_/`, log in en kijk bij `users`: die moet leeg zijn. Staat er een onbekende, verwijder die. Doe dit in een privévenster of een ander browserprofiel en log daarna uit, want het beheer staat op hetzelfde adres als de app.
 9. **(jij)** Doe de twee controles hieronder (Host en IP-adressen).
