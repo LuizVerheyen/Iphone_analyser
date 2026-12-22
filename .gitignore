@@ -13,3 +13,7 @@ Thumbs.db
 .vscode/
 .idea/
 node_modules/
+
+# PocketBase (lokale test van de online versie)
+pb/
+pb_data/
