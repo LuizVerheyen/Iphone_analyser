@@ -214,3 +214,8 @@ Asked by the user: he wants to get the data people fill in, per user, with a use
 - The code that picks the fields is one function, so that anonymizing locations later is a change in one place. Do not build the anonymizing now.
 - People are told. Signup form, above the button: "We bewaren je e-mailadres en wat je invult, zoals je naam en vertrekplaatsen. De beheerder van PhoneDeals kan die gegevens bekijken en ophalen."
   Step 2 of the start-up steps, in the small print: "De beheerder kan je vertrekplaatsen zien."
+
+## Collection `telegram`: exact fields (wins over the lists above)
+
+`user` (relation to `users`, required, one, cascade delete, unique index), `token` (text, hidden, max 100), `bot` (text, max 64: the bot's username), `chat` (text, max 32), `code` (text, max 64),
+`alerted` (json, not required, max 1000000 bytes; `null` = the first run is still to come, so no default). Every rule stays `null`.
