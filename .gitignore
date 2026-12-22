@@ -17,3 +17,6 @@ node_modules/
 # PocketBase (lokale test van de online versie)
 pb/
 pb_data/
+
+# Opgehaalde gegevens van gebruikers: nooit in git
+export/

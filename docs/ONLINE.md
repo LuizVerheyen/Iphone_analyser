@@ -198,3 +198,19 @@ After signing up (and at every login while `onboarded` is false) a full-screen s
 
 The account sheet has the same parts (name, places, minimum profit, "Melding vanaf (€ winst)", Telegram on/off/set up) with the same components. This replaces "Vertrekpunten (name + city)" and the one-line hint on the deals screen.
 OpenStreetMap is credited next to the address fields.
+
+---
+
+# Addition 2026-12-22 (2): user key and fetching the users' data
+
+Asked by the user: he wants to get the data people fill in, per user, with a user key. Names stay. Locations may be anonymized later; **the first version does not anonymize**. Where this differs from the text above, this wins.
+
+- `users` gets a field `key`: random (crypto), unique, hidden, made by the server at signup, never changed and never derived from the email address or id. A guest or user can neither read nor set it. `me` does not contain it.
+- `online/export-users.js` (task 1), run by hand on the owner's PC: `node online/export-users.js`. Signs in as superuser, reads all users in pages and writes `export/users-<date>.json`:
+  `{ version: 1, exported, users: [{ key, name, created, onboarded, homes: [{ name, street, postcode, country, lat, lon, exact }], minProfit, alertMinProfit, telegram: true|false }] }`.
+- Fields are picked by name. Never in the file or in the output: email address, PocketBase id, password data, session, bot token, chat id, code. The terminal shows only the number of users and the file name.
+- `PB_URL` must be https, or http to localhost/127.0.0.1. The file is written completely or not at all. There is no web route for this export.
+- `export/` is in `.gitignore`: the repository is public.
+- The code that picks the fields is one function, so that anonymizing locations later is a change in one place. Do not build the anonymizing now.
+- People are told. Signup form, above the button: "We bewaren je e-mailadres en wat je invult, zoals je naam en vertrekplaatsen. De beheerder van PhoneDeals kan die gegevens bekijken en ophalen."
+  Step 2 of the start-up steps, in the small print: "De beheerder kan je vertrekplaatsen zien."
