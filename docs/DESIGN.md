@@ -38,7 +38,7 @@ The same paths locally and online. Accounts, settings and Telegram exist online 
 
 ## Module contract
 
-- `state.js`: `state` (filters `view, model, maxMin, from, q, sort, minProfit, day`; persisted under localStorage `iphone-deals-filters`
+- `state.js`: `state` (filters `view, model, maxMin, from, q, sort, minProfit, maxPrice, day`; persisted under localStorage `iphone-deals-filters`
   except `day`; old saved values must keep working), `data`, `setFilter(patch)`, `subscribe(fn)`, `selectors`: `live()`, `filtered()` (all filters, sorted),
   `inTab(list, view)`, `byId(id)`, `isLive(l)`. `load()` keeps the last good data when a request fails.
 - Each view module exports `mount(el)`, `update()`, `show()`, `hide()`. `main.js` imports the view on first visit (`import()`), so MapLibre loads only when the map opens.
@@ -104,7 +104,7 @@ Online there is a Content-Security-Policy: scripts and `on...=""` handlers work 
 - 641-1023px: the same destinations in the top bar.
 - <= 640px: top bar with brand, status and refresh (online also the account button; below 390px the name goes, from 641 to 699px the status text); glass bottom navigation with safe-area inset.
 - Hash routes `#/deals`, `#/kaart`, `#/analyse`; `?ad=<id>` opens the detail panel, so Back closes it.
-- Filter bar shared by all views, one row from 1500px, tabs on their own row below that or when a travel time is set (a select is always as wide as its longest option): tabs (Goede deals, Biedkansen, Kapot, Werkend, Alles, with counts), model, minimum profit, travel time + from,
+- Filter bar shared by all views, tabs on their own row, the fields on one row from 1200px (from 1500px when a travel time is set; a select there is as wide as its longest option) and in a grid of 3 or 4 columns below that: tabs (Goede deals, Biedkansen, Kapot, Werkend, Alles, with counts), model, minimum profit, maximum asking price (typed, whole euros), travel time + from,
   search, sort. On mobile: tabs scroll, search stays, the rest sits behind a "Filters" button with a count, in a bottom sheet. Active filters as removable chips.
   A phone on its side (lower than 500px) gets the same: tabs, search and the button on one row, so the map fits on one screen.
 - Keys: `/` search, `1` `2` `3` views, `Esc` closes. No shortcuts while typing.

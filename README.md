@@ -10,7 +10,7 @@ Het dashboard heet in de app **PhoneDeals**; de repository, de map, de Windows-t
 
 ## Functies
 
-- Dashboard met de beste deals, kapotte en werkende toestellen, filters op model, rijtijd en zoekterm.
+- Dashboard met de beste deals, kapotte en werkende toestellen, filters op model, winst, maximale vraagprijs, rijtijd en zoekterm.
 - Herkent defecten (scherm, batterij, achterglas, laadpoort, camera) in Nederlandse, Franse en Engelse advertenties.
 - Reparatiekost per onderdeel, verkoopprijs, winst en een "koop max"-prijs per advertentie.
 - Rijtijd en afstand vanaf je eigen adressen.

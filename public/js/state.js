@@ -7,16 +7,21 @@ export const TABS = [['deals', 'Goede deals'], ['bids', 'Biedkansen'], ['broken'
 export const SORTS = [['profit', 'Hoogste winst'], ['posted', 'Nieuwste eerst'], ['price', 'Laagste prijs'], ['ride', 'Dichtstbij']];
 export const RIDES = [['', 'Elke afstand'], ['20', '≤ 20 min'], ['30', '≤ 30 min'], ['45', '≤ 45 min'], ['60', '≤ 1 uur'], ['90', '≤ 1,5 uur']];
 
-const DEFAULTS = { view: 'deals', model: '', maxMin: '', from: 'any', q: '', sort: 'profit', minProfit: '', day: null };
+const DEFAULTS = { view: 'deals', model: '', maxMin: '', from: 'any', q: '', sort: 'profit', minProfit: '', maxPrice: '', day: null };
 const oneOf = list => v => list.some(([k]) => k === v);
 const text = v => typeof v === 'string';
 const VALID = {
   view: oneOf(TABS), sort: oneOf(SORTS), maxMin: oneOf(RIDES), model: text, from: text, q: text,
-  minProfit: v => text(v) && /^\d{0,5}$/.test(v),
+  minProfit: v => text(v) && /^\d{0,5}$/.test(v), maxPrice: v => text(v) && /^\d{0,5}$/.test(v),
   day: v => v === null || (text(v) && /^\d{4}-\d\d-\d\d$/.test(v)),
 };
+// Typed or pasted text -> whole euros as digits, '' = no limit. Decimals go: "250,50" is 250, "€ 1.250" is 1250.
+export const euros = t => {
+  t = t.replace(/[^\d.,]/g, '');
+  return (/^\D*(\d{1,2})[.,](\d{3})(?!\d)/.exec(t)?.slice(1).join('') ?? /\d+/.exec(t)?.[0] ?? '').replace(/^0+/, '').slice(0, 5);
+};
 // Unknown keys and impossible values are dropped, so a corrupt or old saved state cannot break the page.
-const clean = patch => Object.fromEntries(Object.keys(DEFAULTS).filter(k => patch && Object.hasOwn(patch, k) && VALID[k](patch[k])).map(k => [k, patch[k]]));
+const clean = patch => Object.fromEntries(Object.keys(DEFAULTS).filter(k => patch && Object.hasOwn(patch, k) && VALID[k](patch[k])).map(k => [k, k === 'maxPrice' ? euros(patch[k]) : patch[k]]));
 function saved() {
   try { return { ...clean(JSON.parse(localStorage.getItem(STORE))), day: null }; } catch { return {}; }
 }
@@ -40,7 +45,7 @@ export function setFilter(patch) {
   emit('filter');
 }
 export function forgetFilters() { try { localStorage.removeItem(STORE); } catch { /* storage blocked: nothing was saved */ } }
-export const clearFilters = () => setFilter({ model: '', maxMin: '', q: '', minProfit: '', day: null });
+export const clearFilters = () => setFilter({ model: '', maxMin: '', q: '', minProfit: '', maxPrice: '', day: null });
 
 // Loading: one request at a time and one timer, fast while the server scrapes.
 let inflight = null, timer;
@@ -97,6 +102,8 @@ function rideOk(l) {
   const homes = state.from === 'any' ? Object.keys(l.rides) : [state.from];
   return homes.some(h => l.rides[h] && l.rides[h].min <= +state.maxMin);
 }
+// A bid counts with its starting price. Without a price only "Bieden" (you choose the amount) and "Gratis" fit every budget.
+const priceOk = l => !state.maxPrice || (l.price > 0 ? l.price <= +state.maxPrice : ['FAST_BID', 'FREE'].includes(l.priceType));
 // Bids never have a profit, so the minimum would always empty that tab: it does not apply there.
 const profitOk = (l, view) => !state.minProfit || view === 'bids' || (l.profit != null && l.profit >= +state.minProfit);
 const rideMin = l => bestRide(l)?.min ?? 1e9;
@@ -107,10 +114,10 @@ const sorters = {
   price: (a, b) => (a.price || 1e9) - (b.price || 1e9),
   ride: (a, b) => rideMin(a) - rideMin(b),
 };
-// Model, travel time and search: what the tab counts are based on.
+// Model, travel time, asking price and search: what the tab counts are based on.
 const base = () => once('base', () => {
   const q = state.q.trim().toLowerCase();
-  return selectors.live().filter(l => (!state.model || l.model === state.model) && rideOk(l) && (!q || l.title.toLowerCase().includes(q)));
+  return selectors.live().filter(l => (!state.model || l.model === state.model) && rideOk(l) && priceOk(l) && (!q || l.title.toLowerCase().includes(q)));
 });
 
 export const selectors = {

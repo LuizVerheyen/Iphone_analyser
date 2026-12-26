@@ -73,7 +73,7 @@ export function mount(el) {
   $('hiddenNote').querySelector('button').onclick = () => {
     const l = selectors.byId(selected);
     const view = l && !selectors.inTab([l], state.view).length ? { view: 'all' } : {};
-    setFilter({ ...view, model: '', maxMin: '', q: '', minProfit: '', day: null });
+    setFilter({ ...view, model: '', maxMin: '', q: '', minProfit: '', maxPrice: '', day: null });
   };
   $('tilesNote').querySelector('button').onclick = () => { $('tilesNote').hidden = true; map.getSource('base').setUrl(TILES); };
   $('openList').onclick = e => openSheet('In beeld', panel, e.currentTarget);

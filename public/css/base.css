@@ -202,16 +202,23 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
 .sheet .filter-fields { display: grid; gap: var(--s16); margin-bottom: var(--s16); }
 .sheet-section { margin-top: var(--s24); padding-top: var(--s16); border-top: 1px solid var(--line); }
 .sheet-section .field-label { display: block; margin-bottom: var(--s8); }
-@media (width >= 900px) { .filter-bar .field { flex: none; } .filter-bar .field--search { flex: 1 1 0; } } /* a select is as wide as its longest option, the search field takes the rest */
-@media (width >= 1500px) { .filter-bar:not(:has(.field--from:not([hidden]))) { flex-wrap: nowrap; } .filter-tabs { flex: none; } }
-@media (width >= 1500px) and (height >= 500px) { .filter-bar:has(.field--from:not([hidden])) .filter-tabs { flex-basis: 100%; } }
+@media (width >= 900px) { /* a select is as wide as its longest option, the search field takes the rest */
+  .filter-tabs { flex-basis: 100%; }
+  .filter-bar .field { flex: none; }
+  .filter-bar .field--maxPrice { flex-basis: 136px; }
+  .filter-bar .field--from { flex: 2 1 136px; max-width: max-content; } /* lists all addresses, so it can be very long */
+  .filter-bar .field--search { flex: 1 1 140px; }
+}
 .filter-fields:has(.field--from:not([hidden])) ~ .field--search .kbd { display: none; }
-@media (900px <= width < 1500px) { .filter-tabs { flex-basis: 100%; } }
-@media (900px <= width < 1200px) and (height >= 500px) { .filter-bar:has(.field--from:not([hidden])) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .filter-tabs { grid-column: 1 / -1; } }
-@media (641px <= width < 900px) {
+@media (641px <= width < 1200px) {
   .filter-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .filter-tabs { grid-column: 1 / -1; }
-  .field--search { grid-column: span 2; }
+  .filter-bar .field--from, .filter-fields:has(.field--from:not([hidden]), .field--maxMin[hidden]) ~ .field--search { grid-column: span 2; max-width: none; }
+}
+@media (900px <= width < 1500px) and (height >= 500px) {
+  .filter-bar:has(.field--from:not([hidden])) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .filter-tabs { grid-column: 1 / -1; }
+  .filter-bar .field--from { grid-column: span 2; max-width: none; }
   .filter-fields:has(.field--from:not([hidden])) ~ .field--search { grid-column: auto; }
 }
 @media (width < 641px) {
