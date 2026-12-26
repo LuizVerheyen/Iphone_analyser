@@ -146,12 +146,24 @@ export function toast(text, { action, sticky = false } = {}) {
   if (!sticky) toastTimer = setTimeout(hideToast, 6000);
 }
 
-// Bottom sheet; with side: true a 440px panel on the right from 1024px. Create once, fill body and foot, open often.
+// Every open sheet, the last opened at the end. `sheetchange` on document says that this list changed.
+const openSheets = [];
+export const topSheet = () => openSheets.findLast(s => s.el.matches(':modal')); // everything outside it is inert
+// One Esc closes one side panel: the one with the focus, else the last opened. A modal sheet gets its own `cancel`.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || topSheet()) return;
+  const open = openSheets.filter(s => s.isOpen), sheet = open.find(s => s.el.contains(document.activeElement)) ?? open.at(-1);
+  if (!sheet) return;
+  e.preventDefault();
+  sheet.close();
+});
+
+// Bottom sheet; with side: true a 440px panel on the right from 1024px, with side: 'float' a card next to the rail. Create once, fill body and foot, open often.
 //   half: opens at half height and drags up to full. modal: false = no scrim and no focus trap while it is a side panel.
 //   onClose runs as soon as closing starts, however it was closed; onClosed once the sheet is gone.
 export function createSheet({ title = '', side = false, half = false, modal = true, onClose, onClosed } = {}) {
   const id = `sheet${++uid}`;
-  const el = node(`<dialog class="sheet ${side ? 'sheet--side' : ''}" aria-labelledby="${id}">
+  const el = node(`<dialog class="sheet ${side ? 'sheet--side' : ''} ${side === 'float' ? 'sheet--float' : ''}" aria-labelledby="${id}">
     <div class="sheet-scrim"></div>
     <div class="sheet-panel" tabindex="-1" autofocus>
       <div class="sheet-head">${half ? '<button type="button" class="sheet-grip" aria-label="Volledige hoogte" aria-expanded="false"></button>' : '<span class="sheet-grip"></span>'}
@@ -161,8 +173,9 @@ export function createSheet({ title = '', side = false, half = false, modal = tr
     </div></dialog>`);
   document.body.append(el);
   const [scrim, panel] = el.children, grip = el.querySelector('.sheet-grip');
-  const isSide = () => side && wide.matches;
-  const away = () => isSide() ? 'translate(100%, 0px)' : 'translate(0px, 100%)';
+  const isSide = () => side && wide.matches, isFloat = () => side === 'float' && wide.matches;
+  const away = () => isFloat() ? 'translate(-8px, 0px)' : isSide() ? 'translate(100%, 0px)' : 'translate(0px, 100%)';
+  const fade = to => isFloat() ? { opacity: [getComputedStyle(panel).opacity, to] } : {};
   let opener = null, closing = false, up = false; // up = from open() until closed()
 
   function snap(to) {
@@ -178,7 +191,13 @@ export function createSheet({ title = '', side = false, half = false, modal = tr
     snap(to);
     const rest = panel.getBoundingClientRect();
     spring(scrim, { opacity: [getComputedStyle(scrim).opacity, 1] });
-    return spring(panel, { transform: [`translate(${from.left - rest.left}px, ${from.top - rest.top}px)`, 'translate(0px, 0px)'] });
+    return spring(panel, { transform: [`translate(${from.left - rest.left}px, ${from.top - rest.top}px)`, 'translate(0px, 0px)'], ...fade(1) });
+  }
+  function changed(on) {
+    const at = openSheets.indexOf(sheet);
+    if (at >= 0) openSheets.splice(at, 1);
+    if (on) openSheets.push(sheet);
+    document.dispatchEvent(new CustomEvent('sheetchange'));
   }
   function open(from) {
     if (el.open && !closing) return;
@@ -187,9 +206,10 @@ export function createSheet({ title = '', side = false, half = false, modal = tr
     opener = from instanceof Element ? from : document.activeElement;
     snap('half');
     document.documentElement.style.setProperty('--sbw', `${innerWidth - document.documentElement.clientWidth}px`); // scrollbar width, for the scroll lock
-    if (modal || !isSide()) el.showModal(); else { el.show(); panel.focus({ preventScroll: true }); }
+    if (modal || !isSide() || topSheet()) el.showModal(); else { el.show(); panel.focus({ preventScroll: true }); }
     spring(scrim, { opacity: [0, 1] });
-    spring(panel, { transform: [away(), 'translate(0px, 0px)'] });
+    spring(panel, { transform: [away(), 'translate(0px, 0px)'], ...(isFloat() && { opacity: [0, 1] }) });
+    changed(true);
   }
   async function close() {
     if (!el.open || closing) return;
@@ -198,7 +218,7 @@ export function createSheet({ title = '', side = false, half = false, modal = tr
     const at = getComputedStyle(panel).transform;
     const out = { type: undefined, duration: 0.2, ease: [.4, 0, 1, 1] };
     spring(scrim, { opacity: [getComputedStyle(scrim).opacity, 0] }, out);
-    await spring(panel, { transform: [at === 'none' ? 'translate(0px, 0px)' : at, away()] }, out);
+    await spring(panel, { transform: [at === 'none' ? 'translate(0px, 0px)' : at, away()], ...fade(0) }, out);
     if (closing && el.open) closed();
   }
   function closed() {
@@ -206,14 +226,14 @@ export function createSheet({ title = '', side = false, half = false, modal = tr
     el.close();
     up = closing = false;
     for (const part of [scrim, panel]) { stop(part); part.style.transform = part.style.opacity = ''; }
+    changed(false);
     if (giveBack && opener?.isConnected) opener.focus({ preventScroll: true });
     onClosed?.();
   }
   // Only for a close by the browser itself (second Esc): this event can come late, even after a reopen.
   el.addEventListener('close', () => { if (up && !el.open) { if (!closing) onClose?.(); closed(); } });
   el.addEventListener('cancel', e => { if (e.target === el) { e.preventDefault(); close(); } });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && el.open && !el.matches(':modal') && !e.defaultPrevented) close(); });
-  wide.addEventListener('change', () => { if (el.open && !closing) { stop(panel); panel.style.transform = 'none'; } });
+  wide.addEventListener('change', () => { if (el.open && !closing) { stop(panel); panel.style.transform = 'none'; panel.style.opacity = ''; } });
   scrim.onclick = close;
   el.querySelector('[data-close]').onclick = close;
 
@@ -257,9 +277,10 @@ export function createSheet({ title = '', side = false, half = false, modal = tr
     addEventListener('pointercancel', release, { signal: done.signal });
   };
 
-  return {
+  const sheet = {
     el, body: el.querySelector('.sheet-body'), foot: el.querySelector('.sheet-foot'), open, close,
     get isOpen() { return el.open && !closing; },
     setTitle(text) { setText(el.querySelector('.sheet-title'), text); },
   };
+  return sheet;
 }

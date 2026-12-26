@@ -1,7 +1,7 @@
 // Who is using the app, and every request to our own server. No DOM.
 // mode: null = not asked yet, 'local' = the app on the own PC (no login), 'online' = logged in, 'out' = has to log in.
 export let mode = null;
-export let me = null; // { user: { email, settings, telegram } } as in docs/ONLINE.md, online only
+export let me = null; // { user: { email, settings, telegram, messages? } } as in docs/ONLINE.md and docs/BERICHTEN.md, online only
 
 let leave = () => {};
 export const onSignedOut = fn => { leave = fn; };
@@ -34,6 +34,14 @@ export async function send(path, { method = 'POST', body = {}, timeout } = {}) {
     }
     return { error: res.status === 429 ? 'busy' : answer?.error || (res.status > 500 ? 'unavailable' : 'other'), home: answer?.home };
   } catch { return { error: 'unavailable' }; }
+}
+// For answers with a body: { code, answer }. code = '' when it worked, else the code of the server, 'unavailable' without one.
+export async function call(path, options) {
+  try {
+    const res = await api(path, options);
+    if (res.ok) return { code: '', answer: res.status === 204 ? null : await res.json() };
+    return { code: (await res.json().catch(() => null))?.error || (res.status >= 500 ? 'unavailable' : 'other'), answer: null };
+  } catch { return { code: 'unavailable', answer: null }; }
 }
 export const saveSettings = patch => {
   const { name, onboarded, homes, minProfit, alertMinProfit } = { ...me.user.settings, ...patch };

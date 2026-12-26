@@ -23,6 +23,7 @@ Repo, folder, Windows task and database keep their old names.
 | `public/js/map.js`, `css/map.css`, `js/map-style.js` | map |
 | `public/js/stats.js`, `css/stats.css` | analytics |
 | `public/js/login.js`, `js/steps.js`, `js/account.js`, `js/settings.js`, `css/account.css` | accounts, online only, loaded when needed |
+| `public/js/inbox.js` (polling, number, notifications), `js/messages.js` (the panel, loaded on the first click), `css/messages.css` | Berichten, only with accounts on the own PC: see `docs/BERICHTEN.md` |
 
 
 ## API
@@ -100,8 +101,8 @@ Online there is a Content-Security-Policy: scripts and `on...=""` handlers work 
 
 ## Layout
 
-- >= 1024px: 72px icon rail with labels on the left (Deals, Kaart, Analyse; sliding active indicator; theme and refresh at the bottom). Content max 1440px.
-- 641-1023px: the same destinations in the top bar.
+- >= 1024px: 72px icon rail with labels on the left (Deals, Kaart, Analyse, and the button Berichten where it exists; sliding active indicator; theme and refresh at the bottom). Content max 1440px.
+- 641-1023px: the same destinations in the top bar. With Berichten the name goes below 900px and the status text below 768px.
 - <= 640px: top bar with brand, status and refresh (online also the account button; below 390px the name goes, from 641 to 699px the status text); glass bottom navigation with safe-area inset.
 - Hash routes `#/deals`, `#/kaart`, `#/analyse`; `?ad=<id>` opens the detail panel, so Back closes it.
 - Filter bar shared by all views, tabs on their own row, the fields on one row from 1200px (from 1500px when a travel time is set; a select there is as wide as its longest option) and in a grid of 3 or 4 columns below that: tabs (Goede deals, Biedkansen, Kapot, Werkend, Alles, with counts), model, minimum profit, maximum asking price (typed, whole euros), travel time + from,
@@ -210,7 +211,7 @@ Results are cached and shared: copy (`[...list]`) before you sort. The minimum p
 
 | Export | |
 |---|---|
-| `icon(name, cls)` | HTML string. `cls`: `i--sm` = 16px. Names: tag map chart sun moon monitor refresh search filter sort close check chevron-down chevron-right arrow-right external plus minus reset expand collapse list layers table alert info car pin phone clock calendar wrench trend euro lock user eye eye-off |
+| `icon(name, cls)` | HTML string. `cls`: `i--sm` = 16px. Names: tag map chart sun moon monitor refresh search filter sort close check chevron-down chevron-right arrow-right external plus minus reset expand collapse list layers table alert info car pin phone clock calendar wrench trend euro lock user eye eye-off chat |
 | `node(html)` | first element of an HTML string |
 | `setText(el, text)` | leaves the DOM alone when the text is the same |
 | `photoFallback(host)` | photos in `host` that do not load: first the small one, then the phone icon behind it |
@@ -226,6 +227,8 @@ Results are cached and shared: copy (`[...list]`) before you sort. The minimum p
 Sheet: create it once, change `body` and `foot`, open it often. `side: true` = 440px panel on the right from 1024px, bottom sheet below that. `half: true` = opens at half height,
 drags or taps up to full. `modal: false` = as a side panel no scrim and no focus trap, so the page beside it stays usable; below 1024px it is always modal.
 Esc, scrim, close button, swipe down on the head, focus return and scroll lock are built in. `onClose` runs once, when closing starts; `onClosed` when it is gone (use these, not the dialog's `close` event: a background tab delays it). Calling `open()` while it is open does nothing: just replace `body`.
+`side: 'float'` = a floating card next to the rail from 1024px (Berichten), use it with `modal: false`. With more than one non-modal panel open, Esc closes the one with the focus, else the last opened.
+`topSheet()` -> the modal sheet on top, if any; `sheetchange` on `document` tells that the open sheets changed.
 
 Attributes that work anywhere: `data-tip="text"` (tooltip on hover and focus; add `tabindex="0"` when the element is not focusable),
 `data-clear="all | tab | model | minProfit | maxMin | q | day"` (clears that filter), `data-retry` (loads again).
@@ -242,9 +245,9 @@ All of them jump to the end state with reduced motion, in a hidden tab or withou
 
 ### session.js, boot.js, settings.js
 
-`mode` (`null`, `'local'`, `'online'`, `'out'`) and `me` are live bindings. `api(path, { method, body, timeout })` = fetch for `/app/*`; a 401 while online signs out. `send(path, options)` -> `{ error, home }`, `error` empty when it worked.
+`mode` (`null`, `'local'`, `'online'`, `'out'`) and `me` are live bindings. `api(path, { method, body, timeout })` = fetch for `/app/*`; a 401 while online signs out. `send(path, options)` -> `{ error, home }`, `error` empty when it worked. `call(path, options)` -> `{ code, answer }`, for routes that do not answer with `me`.
 `saveSettings(patch)` sends all settings; use what comes back in `me`, the server can raise `alertMinProfit`. `booted()` ends the loading screen, `logo` is a copy of its SVG.
-`errorText(code)`, `homesEditor()` and `telegramSetup()` are shared by the start-up steps and the account sheet.
+`errorText(code)`, `homesEditor()`, `telegramSetup()` and `linkSetup()` (2dehands) are shared by the start-up steps and the account sheet.
 
 ### Classes and variables
 

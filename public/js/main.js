@@ -7,6 +7,7 @@ import { viewTransition } from './anim.js';
 import { announce, errorState, hideToast, slideTo, toast } from './ui.js';
 import { themeControl } from './theme.js';
 import { mountFilters, updateFilters } from './filters.js';
+import { startInbox } from './inbox.js';
 
 const $ = id => document.getElementById(id);
 const ROUTES = {
@@ -218,7 +219,8 @@ async function screen(open) {
 // After logging in, and at the start when the session still holds.
 function enter() {
   begin();
-  if (mode === 'online' && !me.user.settings.onboarded) screen(async () => (await import('./steps.js')).openSteps({ onDone() { reload(); begin(); $('main').focus({ preventScroll: true }); } }));
+  if (mode === 'online' && !me.user.settings.onboarded) screen(async () => (await import('./steps.js')).openSteps({ onDone() { reload(); begin(); startInbox(); $('main').focus({ preventScroll: true }); } }));
+  else startInbox();
   if (!data) load();
 }
 $('account').onclick = async e => {

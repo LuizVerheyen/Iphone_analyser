@@ -24,7 +24,7 @@ button { cursor: pointer; }
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s8); min-height: var(--ctl); padding: 0 var(--s16); border: 1px solid var(--line-control); border-radius: var(--r-control); background: var(--surface); color: var(--text); font-size: var(--fs-14); font-weight: 500; line-height: 1.2; text-decoration: none; white-space: nowrap; transition: background-color var(--fast) var(--ease), transform var(--slow) var(--spring); }
 .btn:hover { background: var(--sunken); }
-.btn:active, .chip button:active, .nav a:active, .seg-opt:active > span { transform: scale(.97); transition: transform var(--fast) var(--ease); } /* down fast, back with a small bounce */
+.btn:active, .chip button:active, .nav :is(a, button):active, .seg-opt:active > span { transform: scale(.97); transition: transform var(--fast) var(--ease); } /* down fast, back with a small bounce */
 .btn--primary { background: var(--ink); border-color: var(--ink); color: var(--ink-on); }
 .btn--primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
 .btn--ghost { border-color: transparent; background: none; }
@@ -105,7 +105,7 @@ button { cursor: pointer; }
 .toast:popover-open { display: flex; align-items: center; gap: var(--s12); min-height: 48px; }
 .toast > span { padding-right: var(--s8); }
 
-/* Bottom sheet; with .sheet--side a right-hand panel from 1024px */
+/* Bottom sheet; with .sheet--side a right-hand panel from 1024px, with .sheet--float as well a card next to the rail */
 .sheet { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: clip; z-index: 40; }
 .sheet::backdrop { background: none; }
 .sheet:not(:modal) { pointer-events: none; }
@@ -127,6 +127,8 @@ button { cursor: pointer; }
   .sheet--side .sheet-panel::after { inset: 0 auto 0 100%; width: 100px; height: auto; }
   .sheet--side .sheet-head { min-height: 56px; padding-top: 0; cursor: auto; touch-action: auto; user-select: auto; }
   .sheet--side .sheet-grip { display: none; }
+  .sheet--float .sheet-panel { inset: 72px auto auto calc(var(--rail) + 12px); width: 400px; height: min(640px, 100dvh - 96px); border: 1px solid var(--line-strong); border-radius: var(--r-card); overflow: hidden; } /* a card next to the rail */
+  .sheet--float .sheet-panel::after { display: none; }
 }
 
 /* Shell. The nav is a sibling of the bar: backdrop-filter would trap a fixed child. */
@@ -144,8 +146,8 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
 .dot[data-status="busy"] { background: var(--warn); animation: sk 1s infinite alternate; }
 .dot[data-status="error"] { background: var(--bad); }
 .nav { position: fixed; z-index: 21; display: flex; }
-.nav a { position: relative; display: flex; align-items: center; justify-content: center; border-radius: var(--r-control); color: var(--text-2); font-weight: 500; text-decoration: none; transition: color var(--fast), transform var(--slow) var(--spring); }
-.nav a:hover, .nav a[aria-current] { color: var(--text); }
+.nav :is(a, button) { position: relative; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--text-2); font-weight: 500; text-decoration: none; transition: color var(--fast), transform var(--slow) var(--spring); }
+.nav :is(a, button):hover, .nav a[aria-current], .nav button[aria-expanded="true"] { color: var(--text); }
 .nav .slide { border-radius: var(--r-inner); background: var(--sunken); }
 .nav .slide::before { content: ''; position: absolute; border-radius: 2px; background: var(--ink); }
 
@@ -156,7 +158,7 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
   .brand span { display: none; }
   .status { flex-direction: column; gap: 6px; width: 64px; font-size: var(--fs-12); line-height: 1.3; text-align: center; white-space: normal; }
   .nav { top: 72px; left: 0; width: var(--rail); flex-direction: column; gap: var(--s4); padding: 0 6px; }
-  .nav a { flex-direction: column; gap: var(--s4); height: 60px; font-size: var(--fs-12); }
+  .nav :is(a, button) { flex-direction: column; gap: var(--s4); height: 60px; font-size: var(--fs-12); }
   .nav .slide::before { left: -6px; top: 18px; width: 3px; height: 24px; }
 }
 @media (width < 1024px) {
@@ -165,8 +167,8 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
 }
 @media (641px <= width < 1024px) {
   .nav { top: calc((56px - var(--ctl)) / 2 + env(safe-area-inset-top, 0px)); left: calc(var(--gut) + 156px); gap: var(--s4); }
-  .nav a { height: var(--ctl); padding: 0 var(--s12); font-size: var(--fs-14); }
-  .nav a .i { display: none; }
+  .nav :is(a, button) { height: var(--ctl); padding: 0 var(--s12); font-size: var(--fs-14); }
+  .nav .i { display: none; }
   .nav .slide::before { left: 12px; right: 12px; bottom: calc((var(--ctl) - 56px) / 2); height: 2px; }
 }
 @media (641px <= width < 768px) {
@@ -176,7 +178,7 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
 @media (width < 641px) {
   .shell .seg { display: none; } /* the theme control sits in the filter sheet here */
   .nav { inset: auto 0 0; height: var(--bottom); padding: 0 var(--s8) env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--line); }
-  .nav a { flex: 1; flex-direction: column; gap: 2px; font-size: var(--fs-12); }
+  .nav :is(a, button) { flex: 1; flex-direction: column; gap: 2px; font-size: var(--fs-12); }
   .nav .slide { background: none; }
   .nav .slide::before { top: -1px; left: calc(50% - 16px); width: 32px; height: 2px; }
   main { padding-block: var(--s16) var(--s32); }
@@ -188,6 +190,16 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
 /* Online the bar has one button more: something goes before it touches the rest. */
 @media (width < 390px) { .shell:has(#account:not([hidden])) .brand span { display: none; } }
 @media (641px <= width < 700px) { .shell:has(#account:not([hidden])) #statusText { display: none; } }
+/* Berichten is a fourth item in the nav. */
+@media (641px <= width < 900px) {
+  .nav:has(#messages:not([hidden])) { left: calc(var(--gut) + 44px); }
+  .nav:has(#messages:not([hidden])) ~ .shell .brand span { display: none; }
+}
+@media (641px <= width < 768px) {
+  .nav:has(#messages:not([hidden])) :is(a, button) { padding: 0 var(--s8); }
+  .nav:has(#messages:not([hidden])) .slide::before { left: 8px; right: 8px; }
+  .nav:has(#messages:not([hidden])) ~ .shell #statusText { display: none; }
+}
 
 /* Filter bar */
 .filter-bar { display: flex; flex-wrap: wrap; gap: var(--s8); }
@@ -251,7 +263,7 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  .btn:active, .chip button:active, .nav a:active, .seg-opt:active > span { transform: none !important; }
+  .btn:active, .chip button:active, .nav :is(a, button):active, .seg-opt:active > span { transform: none !important; }
   .map-open-list:active { transform: translateX(-50%) !important; } /* its place */
   .deal-card, .deal-card img { translate: none !important; scale: none !important; }
 }

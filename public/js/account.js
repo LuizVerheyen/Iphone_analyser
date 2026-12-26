@@ -1,11 +1,12 @@
-// The account sheet: name, places, profit limits, Telegram and logging out. Online only, loaded on the first click.
+// The account sheet: name, places, profit limits, Telegram, 2dehands and logging out. Online only, loaded on the first click.
 import { esc, eur } from './format.js';
 import { busy, createSheet, icon, node, setText, stylesheet, toast } from './ui.js';
 import { me, saveSettings, send } from './session.js';
 import { reload } from './state.js';
-import { errorText, homesEditor, telegramSetup } from './settings.js';
+import { errorText, homesEditor, linkSetup, telegramSetup } from './settings.js';
+import { account, place, PLACES, setLinked, setPlace } from './inbox.js';
 
-let sheet, form, homes, error, telegram;
+let sheet, form, homes, error, telegram, messages, shownLinked;
 
 export async function openAccount(from, { onLogout }) {
   await stylesheet('/css/account.css');
@@ -13,6 +14,7 @@ export async function openAccount(from, { onLogout }) {
   if (!sheet) build(onLogout);
   fill();
   renderTelegram();
+  renderLink();
   sheet.body.scrollTop = 0;
   sheet.open(from);
 }
@@ -27,14 +29,19 @@ function build(onLogout) {
     <form id="accountForm" novalidate>${field('name', 'Naam', 'maxlength="40" autocomplete="given-name"')}
       <section><h3>Vertrekplaatsen</h3></section>
       ${field('minProfit', 'Minimumwinst (€)', AMOUNT)}${field('alertMinProfit', 'Melding vanaf (€ winst)', AMOUNT)}</form>
-    <section class="account-telegram"></section>`;
+    <section class="account-telegram"></section>
+    <section class="account-telegram" hidden><h3 tabindex="-1">Berichten</h3><div></div>
+      <label class="field"><span class="field-label">Plaats van meldingen</span><span class="field-box"><select aria-describedby="placeHint">${PLACES.map(([v, label]) => `<option value="${v}" ${v === place ? 'selected' : ''}>${label}</option>`).join('')}</select>${icon('chevron-down', 'i--sm field-caret')}</span></label>
+      <p class="auth-small" id="placeHint">Geldt voor dit toestel. Op een telefoon telt alleen boven of onder.</p></section>`;
   sheet.foot.innerHTML = `<p class="auth-error bad" id="accountError" role="alert"></p>
     <button class="btn btn--primary" form="accountForm">${icon('refresh', 'i--sm')}Opslaan</button><button type="button" class="btn" data-logout>${icon('refresh', 'i--sm')}Uitloggen</button>`;
   form = sheet.body.querySelector('form');
   homes = homesEditor();
   form.querySelector('section').append(homes.el);
   error = sheet.foot.querySelector('.auth-error');
-  telegram = sheet.body.querySelector('.account-telegram');
+  [telegram, messages] = sheet.body.querySelectorAll('.account-telegram');
+  messages.querySelector('select').onchange = e => setPlace(e.target.value);
+  document.addEventListener('inbox', () => { if (sheet.isOpen && account()?.linked !== shownLinked) renderLink(messages.contains(document.activeElement)); });
   const save = sheet.foot.querySelector('.btn--primary'), out = sheet.foot.querySelector('[data-logout]');
   form.elements.minProfit.onchange = () => { // the server never keeps a message limit below the minimum profit
     const { minProfit, alertMinProfit } = form.elements;
@@ -106,3 +113,20 @@ const disconnect = button => busy(button, async () => {
   const { error: code } = await send('/app/telegram', { method: 'DELETE' });
   if (code) setText(telegram.querySelector('.auth-error'), errorText(code)); else renderTelegram(true);
 });
+
+// 2dehands: linked or not. The place of the notifications under it stays as it is.
+function renderLink(focus) {
+  messages.hidden = !account();
+  if (!account()) return;
+  const host = messages.querySelector('h3 + div');
+  shownLinked = account().linked;
+  if (shownLinked) {
+    host.innerHTML = `<p class="auth-text">Je 2dehands-account is verbonden.</p><div class="account-buttons"><button type="button" class="btn">${icon('refresh', 'i--sm')}Ontkoppelen</button></div><p class="auth-error bad" role="alert"></p>`;
+    const button = host.querySelector('button');
+    button.onclick = () => busy(button, async () => {
+      const { error: code } = await send('/app/messages/link', { method: 'DELETE' });
+      if (code) setText(host.querySelector('.auth-error'), errorText(code)); else { setLinked(false); renderLink(true); }
+    });
+  } else host.replaceChildren(node('<p class="auth-text">Lees en beantwoord je chats van 2dehands in PhoneDeals.</p>'), linkSetup({ primary: 'btn--primary' }).el);
+  if (focus) messages.querySelector('h3').focus();
+}

@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const crypto = require('crypto');
 const http = require('http');
 const zlib = require('zlib');
-const { online, config, hasHouseNumber } = require('./online');
+const { online, config, hasHouseNumber, here } = require('./online');
 const { snapshot } = require('./online/snapshot');
 const L = require('./lib');
 
@@ -318,6 +318,77 @@ test('Telegram: connect, check, disconnect; 10 tokens per user per hour', async 
   assert.deepStrictEqual(await code(connect('an', 'good')), [429, 'throttle']);
   assert.strictEqual((await connect('bob', 'good')).status, 200);
   for (const [method, path] of [['POST', '/app/telegram'], ['POST', '/app/telegram/check'], ['DELETE', '/app/telegram']]) assert.deepStrictEqual(await code(ask(method, path)), [401, 'login']);
+});
+
+// The routes on top of messages(), which has its own tests.
+function inbox(more) {
+  const saw = [], linked = new Set(['an']);
+  const note = name => async (user, ...rest) => { saw.push([name, user.id, ...rest.filter(r => typeof r !== 'function')]); return name; };
+  return { saw, linked: user => linked.has(user.id), state: user => ({ state: linked.has(user.id) ? 'linked' : 'off' }), unlink: user => { linked.delete(user.id); },
+    link: async (user, exists) => { saw.push(['link', user.id, await exists()]); return { state: 'waiting' }; },
+    list: note('list'), chat: note('chat'), markRead: note('markRead'), send: note('send'), ...more };
+}
+const MESSAGES = [['POST', '/app/messages/link'], ['GET', '/app/messages/link'], ['DELETE', '/app/messages/link'], ['GET', '/app/messages'], ['GET', '/app/messages/chat?id=a'], ['POST', '/app/messages/read'], ['POST', '/app/messages/send']];
+
+test('without messages the inbox does not exist', async t => {
+  const { ask } = await start(t);
+  for (const [method, path] of MESSAGES) assert.deepStrictEqual(await code(ask(method, path, { as: 'an', body: method === 'POST' ? {} : undefined })), [404, 'route'], method + path);
+  assert.ok(!('messages' in (await ask('GET', '/app/me', { as: 'an' })).json.user));
+});
+
+test('every answer with a user says whether 2dehands is linked, and whether the request comes from this PC', async t => {
+  const { ask } = await start(t, { messages: inbox(), lan: true });
+  const bob = { email: 'bob@example.com', password: 'goed' };
+  for (const [as, method, path, body] of [['an', 'GET', '/app/me'], ['an', 'POST', '/app/signup', { invite: 'code' }], ['bob', 'POST', '/app/login', bob], ['an', 'PUT', '/app/settings', SETTINGS],
+    ['an', 'POST', '/app/telegram', { token: 'good' }], ['bob', 'POST', '/app/telegram/check'], ['an', 'DELETE', '/app/telegram']]) {
+    const r = await ask(method, path, { as, body });
+    assert.deepStrictEqual(r.json.user.messages, { linked: as === 'an', here: true }, method + path);
+  }
+  for (const headers of [{ 'X-Forwarded-For': '100.64.0.9' }, { 'X-Forwarded-Proto': 'https' }, { Forwarded: 'for=100.64.0.9' }, { 'Tailscale-User-Login': 'x' }]) {
+    assert.strictEqual((await ask('GET', '/app/me', { as: 'an', headers })).json.user.messages.here, false);
+    assert.deepStrictEqual(await code(ask('POST', '/app/messages/link', { as: 'bob', headers })), [403, 'here']);
+  }
+});
+
+test('here: only a loopback address', () => {
+  for (const [remoteAddress, yes] of [['127.0.0.1', true], ['127.8.8.8', true], ['::1', true], ['::ffff:127.0.0.1', true], ['192.168.4.9', false], ['::ffff:192.168.4.9', false], ['100.64.0.9', false], ['fe80::1', false], ['::127.0.0.1', false], [undefined, false]]) {
+    assert.strictEqual(here({ socket: { remoteAddress }, headers: {} }), yes, remoteAddress);
+  }
+});
+
+test('the inbox: every route needs a session, our Origin and JSON, and works for the own user only', async t => {
+  const messages = inbox(), { ask } = await start(t, { messages });
+  for (const [method, path] of MESSAGES) {
+    assert.deepStrictEqual(await code(ask(method, path)), [401, 'login'], method + path);
+    if (method !== 'GET') assert.deepStrictEqual(await code(ask(method, path, { as: 'an', headers: { Origin: 'http://evil.example' } })), [403, 'origin']);
+    if (method === 'POST') assert.deepStrictEqual(await code(ask(method, path, { as: 'an', headers: { 'Content-Type': 'text/plain' } })), [415, 'type']);
+  }
+  assert.deepStrictEqual(messages.saw, []);
+  const link = await ask('POST', '/app/messages/link', { as: 'bob', body: {} });
+  assert.deepStrictEqual([link.status, link.json], [202, { state: 'waiting' }]);
+  assert.deepStrictEqual((await ask('GET', '/app/messages/link', { as: 'an' })).json, { state: 'linked' });
+  const gone = await ask('DELETE', '/app/messages/link', { as: 'an', headers: { 'Content-Type': undefined } });
+  assert.deepStrictEqual([gone.status, gone.json.user.email, gone.json.user.messages], [200, 'an@example.com', { linked: false, here: true }]);
+  assert.strictEqual((await ask('GET', '/app/messages', { as: 'an' })).json, 'list');
+  assert.strictEqual((await ask('GET', '/app/messages/chat?id=a%3Ab', { as: 'an' })).json, 'chat');
+  for (const [path, body] of [['read', { id: 'a:b' }], ['send', { id: 'a:b', text: 'Hoi' }]]) {
+    const r = await ask('POST', '/app/messages/' + path, { as: 'an', body });
+    assert.deepStrictEqual([r.status, r.text], [204, '']);
+  }
+  assert.deepStrictEqual(messages.saw, [['link', 'bob', true], ['list', 'an'], ['chat', 'an', 'a:b'], ['markRead', 'an', 'a:b'], ['send', 'an', 'a:b', 'Hoi']]);
+});
+
+test('messages: 10 per minute per user; a refused text does not count, an unsure one does', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.method(console, 'error', () => {});
+  const { ask } = await start(t, { messages: inbox({ send: async (user, id, text) => { if (text !== 'ok') throw text ? fail(503, text) : fail(400, 'message'); } }) });
+  const send = (text, as = 'an') => code(ask('POST', '/app/messages/send', { as, body: { id: 'a', text } }));
+  for (let i = 0; i < 12; i++) assert.deepStrictEqual(await send(''), [400, 'message']);
+  for (let i = 0; i < 10; i++) assert.deepStrictEqual(await send(i % 2 ? 'ok' : 'unsure'), i % 2 ? [204, undefined] : [503, 'unsure']);
+  assert.deepStrictEqual(await send('ok'), [429, 'throttle']);
+  assert.deepStrictEqual(await send('ok', 'bob'), [204, undefined]);
+  t.mock.timers.tick(60e3);
+  assert.deepStrictEqual(await send('ok'), [204, undefined]);
 });
 
 test('sync, then data and history: the numbers of evaluate() with the settings of this user', async t => {

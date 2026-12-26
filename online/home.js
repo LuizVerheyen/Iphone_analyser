@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const { serve } = require('../online.js');
+const { messages } = require('./messages');
 
 const secret = () => crypto.randomBytes(24).toString('hex');
 
@@ -26,7 +27,7 @@ async function start({ exe, dir, port, host, pbPort = 8190 }) {
   fs.writeFileSync(pidFile, String(pb.pid));
 
   await serve({ publicUrl: `http://localhost:${port}`, port, pbUrl: `http://127.0.0.1:${pbPort}`, email, password, syncKey: key,
-    invite: fs.readFileSync(codeFile, 'utf8').trim() }, { host, lan: true });
+    invite: fs.readFileSync(codeFile, 'utf8').trim() }, { host, lan: true, messages: messages({ file: path.join(dir, '2dehands.json') }) });
   return { url: `http://127.0.0.1:${port}`, key };
 }
 

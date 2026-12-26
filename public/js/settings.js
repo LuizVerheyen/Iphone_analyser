@@ -1,7 +1,8 @@
-// The parts that the start-up steps and the account sheet share: the places editor and the Telegram instructions.
+// The parts that the start-up steps, the account sheet and the panel Berichten share: the places editor, the Telegram instructions and linking 2dehands.
 import { esc, eur, httpsUrl } from './format.js';
 import { busy, icon, node, setText } from './ui.js';
 import { me, send } from './session.js';
+import { account, ask, setLinked } from './inbox.js';
 
 export const ERRORS = {
   address: 'Dit adres vinden we niet. Kijk straat, postcode en land na.',
@@ -161,4 +162,56 @@ export function telegramSetup({ primary, quit, onStep, onBack, onQuit, onDone })
     });
   });
   return { el, show };
+}
+
+const LINK = '/app/messages/link';
+const LINK_TEXT = {
+  waiting: 'Log in bij 2dehands in het venster dat op deze pc openging. Dit scherm gaat vanzelf verder.',
+  closed: 'Het venster is gesloten voor je was ingelogd. Probeer het opnieuw.',
+  timeout: 'Het inloggen duurde langer dan 10 minuten. Probeer het opnieuw.',
+  busy: 'Iemand anders is nu aan het verbinden. Probeer het over enkele minuten opnieuw.',
+  blocked: '2dehands laat ons even niet toe. Probeer het over een kwartier opnieuw.',
+  browser: 'We vinden Microsoft Edge niet op deze pc. Installeer Edge en probeer het opnieuw.',
+  here: 'Verbinden kan alleen op de pc waar PhoneDeals draait. Daarna werken je chats ook op dit toestel.',
+};
+// Linking the 2dehands account: button, waiting for the login window, what went wrong. primary = class of the main button,
+// second = a button to put under it instead of "Stoppen", onLinked runs after the `inbox` event. stop() closes a waiting window.
+export function linkSetup({ primary, second, onLinked }) {
+  if (!account().here) return { el: node(`<p class="link-setup">${LINK_TEXT.here}</p>`), stop() {} };
+  const el = node(`<div class="link-setup"><p class="link-status" role="status"></p>
+    <button type="button" class="btn ${primary}">${icon('refresh', 'i--sm')}Verbind met 2dehands</button>
+    <p class="link-privacy">Je logt in op 2dehands zelf: je wachtwoord zien we niet. Je sessie staat op de pc waar PhoneDeals draait, dus de beheerder van die pc kan erbij. 2dehands staat geautomatiseerd gebruik zonder toestemming niet toe en kan je account beperken.</p></div>`);
+  const go = el.querySelector('button'), quit = second ?? node('<button type="button" class="btn" hidden>Stoppen</button>');
+  go.after(quit);
+  let waiting = false, wake;
+  const say = text => setText(el.querySelector('.link-status'), text);
+  const stop = async () => {
+    if (!waiting) return;
+    waiting = false;
+    say('');
+    await send(LINK, { method: 'DELETE' });
+    wake?.();
+  };
+  if (!second) quit.onclick = stop;
+
+  const follow = first => busy(go, async () => {
+    let { code, answer } = first, missed = 0;
+    if (code) return say(LINK_TEXT[code] ?? errorText(code));
+    waiting = true;
+    if (!second) quit.hidden = false;
+    while (answer.state === 'waiting') {
+      if (waiting) say(LINK_TEXT.waiting);
+      await new Promise(r => { wake = r; setTimeout(r, 2000); });
+      if (!el.isConnected || !waiting) break;
+      const next = await ask(LINK);
+      if (!next.code) { answer = next.answer; missed = 0; } else if (++missed === 5) { answer = {}; say(errorText(next.code)); }
+    }
+    if (!second) { if (document.activeElement === quit) go.focus(); quit.hidden = true; }
+    if (!waiting || !el.isConnected) return;
+    waiting = false;
+    if (answer.state === 'linked') { say(''); setLinked(true); onLinked?.(); } else if (answer.state) say(LINK_TEXT[answer.state] ?? '');
+  });
+  go.onclick = async () => follow(await ask(LINK, { method: 'POST', body: {} }));
+  ask(LINK).then(now => { if (now.answer?.state === 'waiting') follow(now); }); // the page was loaded again meanwhile
+  return { el, stop };
 }

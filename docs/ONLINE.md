@@ -153,6 +153,7 @@ Asked by the user. **Where this differs from the text above, this wins.** New fi
 - `me` = `{ mode: "online", user: { email, settings, telegram } }`. `cities` disappears.
 - `settings` = `{ name, onboarded, homes: [{ name, street, postcode, country }], minProfit, alertMinProfit }`; default `{ name: "", onboarded: false, homes: [], minProfit: 60, alertMinProfit: 100 }`.
   The server keeps `lat`, `lon` and `exact` with each home; the browser gets `exact` but never coordinates.
+- On the version for the own PC, `user` also has `messages: { linked, here }`: the 2dehands inbox, see `docs/BERICHTEN.md` (`online/messages.js`).
 - `telegram` = `{ state: "off" }`, `{ state: "waiting", bot, link }` or `{ state: "on", bot }`. The bot token and chat id never go to the browser.
 - Validation: name at most 40 characters; 0 to 5 homes, home name 1-30 and unique; street 2-80 characters **without a house number** (a trailing number is refused with `housenumber`, but names such as "Plein 1940-1945" or "Rue du 11 Novembre" must pass);
   postcode in the form of the country; country one of BE, NL, LU, FR, DE; `minProfit` and `alertMinProfit` whole numbers 0-2000. An `alertMinProfit` below `minProfit` is raised to `minProfit`.

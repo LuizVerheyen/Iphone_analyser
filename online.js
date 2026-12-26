@@ -38,6 +38,9 @@ function limiter(max, time) {
   };
 }
 
+// Sent from this PC itself? tailscale serve passes on requests of other devices from here too, but says so in its headers.
+const here = req => /^(::1|(::ffff:)?127\.[\d.]+)$/i.test(req.socket.remoteAddress) && !Object.keys(req.headers).some(h => /^(x-forwarded-|forwarded$|tailscale-)/.test(h));
+
 function readBody(req, max) {
   return new Promise((resolve, reject) => {
     if (+req.headers['content-length'] > max) return reject(fail(413, 'size'));
@@ -109,8 +112,9 @@ function policy(root) {
 }
 
 // lan: on the home network, reached by any name or address of this PC instead of publicUrl alone (online/home.js).
-// accounts, snapshot, places and telegram: see online/. ready() -> false until PocketBase has been set up.
-function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, lan = false, ready = () => true, root = __dirname }) {
+// accounts, snapshot, places, telegram and messages: see online/. Without messages the 2dehands inbox does not exist.
+// ready() -> false until PocketBase has been set up.
+function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, messages, lan = false, ready = () => true, root = __dirname }) {
   const { host, protocol } = new URL(publicUrl), https = protocol === 'https:'; // the proxy ends the HTTPS, so only this address knows
   const HEADERS = {
     'Cache-Control': 'no-store', // serve() replaces it for files
@@ -123,7 +127,7 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, lan 
   const strangeHosts = new Set();
   const key = sha(syncKey);
   const everyone = limiter(60, 60e3), failedLogins = limiter(10, 15 * 60e3), mails = limiter(3, 3600e3); // visitors
-  const lookups = limiter(10, 3600e3), tokens = limiter(10, 3600e3); // members
+  const lookups = limiter(10, 3600e3), tokens = limiter(10, 3600e3), sends = limiter(10, 60e3); // members
   const answers = new Map(); // user id -> { key, body: promise of the gzip }, least recently used first
   let calculating = Promise.resolve(); // one answer at a time: each takes a few MB until it is packed
 
@@ -132,11 +136,11 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, lan 
   const setSession = (res, token, age = SESSION) => res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${https ? '; Secure' : ''}`);
 
   // What the browser may know of a user: picked by name, so coordinates, keys and tokens cannot slip through.
-  async function me(user, connection) {
+  async function me(req, user, connection) {
     const { name, onboarded, homes, minProfit, alertMinProfit } = user.settings;
     const settings = { name, onboarded, homes: homes.map(({ name, street, postcode, country, exact }) => ({ name, street, postcode, country, exact })), minProfit, alertMinProfit };
     const { state, bot, link } = connection ?? await telegram.status(user);
-    return { mode: 'online', user: { email: user.email, settings, telegram: { state, bot, link } } };
+    return { mode: 'online', user: { email: user.email, settings, telegram: { state, bot, link }, messages: messages && { linked: messages.linked(user), here: here(req) } } };
   }
 
   async function visitor(req) {
@@ -205,20 +209,20 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, lan 
   const routes = {
     'GET /app/me': async (req, res) => {
       const user = await visitor(req);
-      return user ? web.json(req, res, await me(user)) : web.json(req, res, { mode: 'online' }, 401);
+      return user ? web.json(req, res, await me(req, user)) : web.json(req, res, { mode: 'online' }, 401);
     },
     'POST /app/signup': async (req, res) => {
       const { email, password, invite } = await form(req);
       const { token, user } = await accounts.signup({ email, password, invite });
       setSession(res, token);
-      return web.json(req, res, await me(user, { state: 'off' }), 201);
+      return web.json(req, res, await me(req, user, { state: 'off' }), 201);
     },
     'POST /app/login': async (req, res) => {
       const { email, password } = await form(req);
       const undo = failedLogins(addressKey(email)); // counted before the answer, or guesses sent at the same time all get through
       const { token, user } = await accounts.login({ email, password }).catch(e => { if (e.status !== 401) undo(); throw e; });
       undo();
-      const answer = await me(user); // first: no session along with a 503
+      const answer = await me(req, user); // first: no session along with a 503
       setSession(res, token);
       return web.json(req, res, answer);
     },
@@ -240,20 +244,20 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, lan 
     'PUT /app/settings': async (req, res) => {
       const user = await member(req), settings = checkSettings(await readForm(req));
       settings.homes = await locate(settings.homes, user);
-      return web.json(req, res, await me(await accounts.saveSettings(user, settings)));
+      return web.json(req, res, await me(req, await accounts.saveSettings(user, settings)));
     },
     'POST /app/telegram': async (req, res) => {
       const user = await member(req), { token } = await readForm(req);
       tokens(user.id);
-      return web.json(req, res, await me(user, await telegram.connect(user, token)));
+      return web.json(req, res, await me(req, user, await telegram.connect(user, token)));
     },
     'POST /app/telegram/check': async (req, res) => {
       const user = await member(req);
-      return web.json(req, res, await me(user, await telegram.check(user)));
+      return web.json(req, res, await me(req, user, await telegram.check(user)));
     },
     'DELETE /app/telegram': async (req, res) => {
       const user = await member(req);
-      return web.json(req, res, await me(user, await telegram.disconnect(user)));
+      return web.json(req, res, await me(req, user, await telegram.disconnect(user)));
     },
     'GET /app/data': async (req, res) => {
       const body = await answerFor(await member(req)), headers = { 'Content-Type': 'application/json', Vary: 'Accept-Encoding' };
@@ -274,6 +278,32 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, lan 
       alerts().catch(e => console.error('alerts failed:', e.status ? e.code : e.name)); // the PC does not wait for this
     },
   };
+
+  if (messages) Object.assign(routes, {
+    'POST /app/messages/link': async (req, res) => {
+      const user = await member(req);
+      if (!here(req)) throw fail(403, 'here'); // the window opens on this PC
+      return web.json(req, res, await messages.link(user, () => visitor(req).then(Boolean, () => true)), 202);
+    },
+    'GET /app/messages/link': async (req, res) => web.json(req, res, messages.state(await member(req))),
+    'DELETE /app/messages/link': async (req, res) => {
+      const user = await member(req);
+      messages.unlink(user);
+      return web.json(req, res, await me(req, user));
+    },
+    'GET /app/messages': async (req, res) => web.json(req, res, await messages.list(await member(req))),
+    'GET /app/messages/chat': async (req, res, url) => web.json(req, res, await messages.chat(await member(req), url.searchParams.get('id'))),
+    'POST /app/messages/read': async (req, res) => {
+      const user = await member(req), { id } = await readForm(req);
+      await messages.markRead(user, id);
+      res.writeHead(204).end();
+    },
+    'POST /app/messages/send': async (req, res) => {
+      const user = await member(req), { id, text } = await readForm(req), undo = sends(user.id);
+      await messages.send(user, id, text).catch(e => { if (e.code === 'message') undo(); throw e; });
+      res.writeHead(204).end();
+    },
+  });
 
   return web.guard(async (req, res) => {
     for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value);
@@ -325,14 +355,14 @@ function config(env) {
 }
 
 // Resolves when PocketBase is set up and the ads are loaded.
-async function serve({ publicUrl, port, pbUrl, email, password, invite, syncKey }, { host, lan } = {}) {
+async function serve({ publicUrl, port, pbUrl, email, password, invite, syncKey }, { host, lan, messages } = {}) {
   const accounts = require('./online/accounts').accounts({ pbUrl, email, password, invite }), { superuser } = accounts;
   const snapshot = require('./online/snapshot').snapshot({ superuser });
   const places = require('./online/places').places({ url: process.env.GEOCODER_URL });
   const telegram = require('./online/telegram').telegram({ superuser });
   const { setup } = require('./online/setup');
   let ready = false;
-  const server = http.createServer(online({ publicUrl, syncKey, accounts, snapshot, places, telegram, lan, ready: () => ready }));
+  const server = http.createServer(online({ publicUrl, syncKey, accounts, snapshot, places, telegram, messages, lan, ready: () => ready }));
   server.listen(port, host, () => console.log(`PhoneDeals online: ${publicUrl}`));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
     server.close(() => process.exit());
@@ -354,5 +384,5 @@ async function serve({ publicUrl, port, pbUrl, email, password, invite, syncKey 
   }
 }
 
-module.exports = { online, serve, config, hasHouseNumber };
+module.exports = { online, serve, config, hasHouseNumber, here };
 if (require.main === module) (async () => serve(config(process.env)))().catch(e => { console.error(e.message); process.exit(1); });
