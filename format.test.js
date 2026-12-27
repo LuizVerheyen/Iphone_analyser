@@ -1,6 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
+test('wholeDays: a typed number of days, more than 0', async () => {
+  const { wholeDays } = await import('./public/js/format.js');
+  for (const [typed, days] of [['', ''], ['0', ''], ['007', '7'], ['7', '7'], ['7,5', '7'], ['abc', ''], ['1234', '123']]) assert.equal(wholeDays(typed), days, typed);
+});
+
 test('periodStart: the first of the last n days, today included', async () => {
   const { periodStart } = await import('./public/js/format.js');
   const now = new Date(2026, 11, 27, 23, 59);

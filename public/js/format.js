@@ -25,6 +25,8 @@ export function periodStart(n, now = new Date()) {
   d.setDate(d.getDate() - (n - 1));
   return isoDay(d);
 }
+// Typed or pasted text -> a number of days as digits, '' = no limit: "7,5" is 7.
+export const wholeDays = t => (/\d+/.exec(t)?.[0] ?? '').replace(/^0+/, '').slice(0, 3);
 export function ago(iso) {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60e3);
   return m < 1 ? 'zonet' : m < 60 ? `${m} min geleden` : m < 1440 ? `${Math.round(m / 60)} u geleden` : `${Math.round(m / 1440)} d geleden`;

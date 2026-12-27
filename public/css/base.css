@@ -217,19 +217,20 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
 @media (width >= 900px) { /* a select is as wide as its longest option, the search field takes the rest */
   .filter-tabs { flex-basis: 100%; }
   .filter-bar .field { flex: none; }
+  .filter-bar .field--period { flex-basis: 164px; }
   .filter-bar .field--maxPrice { flex-basis: 136px; }
   .filter-bar .field--from { flex: 2 1 136px; max-width: max-content; } /* lists all addresses, so it can be very long */
   .filter-bar .field--search { flex: 1 1 140px; }
 }
 .filter-fields:has(.field--from:not([hidden])) ~ .field--search .kbd { display: none; }
 /* Every row of the grid is full: "from" comes in the space that the travel time or the search field leaves. */
-@media (641px <= width < 1280px), (641px <= width < 1320px) and (pointer: coarse) { /* the larger text on touch needs more room */
+@media (641px <= width < 1280px) {
   .filter-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .filter-tabs { grid-column: 1 / -1; }
   .filter-bar .field--from { max-width: none; }
   .filter-bar .field--maxMin:has(+ .field--from[hidden]), .filter-fields:has(.field--maxMin:not([hidden])) ~ .field--search { grid-column: span 2; }
 }
-@media (900px <= width < 1280px), (900px <= width < 1320px) and (pointer: coarse) {
+@media (900px <= width < 1280px) {
   .filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .filter-bar .field--maxMin:has(+ .field--from[hidden]) { grid-column: auto; }
   .filter-fields:has(.field--maxMin[hidden]) ~ .field--search { grid-column: span 3; }

@@ -234,12 +234,12 @@ function renderDays(list) {
   const part = parts.days, days = [];
   for (let i = DAYS - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(isoDay(d)); }
   const first = data.listings.reduce((a, l) => l.posted < a ? l.posted : a, '9999'); // before this day we know nothing, which is not zero
-  const since = state.period ? periodStart(+state.period) : days[0];
+  const n = state.newToday ? 1 : Math.min(+state.period || DAYS, DAYS), since = periodStart(n);
   const why = d => d < since ? 'buiten je periode' : d < first ? 'geen gegevens' : ''; // no count for this day
   const count = Object.fromEntries(days.map(d => [d, 0]));
   for (const l of list) if (l.posted in count) count[l.posted]++;
   const total = days.reduce((s, d) => s + count[d], 0);
-  setText(part.note, `n = ${ads(total)} van ${state.period === '1' ? 'vandaag' : `de laatste ${state.period || DAYS} dagen`} die nu nog online staan, op plaatsingsdatum. Klik op een dag om te filteren${state.day ? '; die dagfilter telt hier zelf niet mee' : ''}.${first > since && first !== '9999' ? ` Geen gegevens van vóór ${shortDay(first)}.` : ''}`);
+  setText(part.note, `n = ${ads(total)} van ${n === 1 ? 'vandaag' : `de laatste ${n} dagen`} die nu nog online staan, op plaatsingsdatum. Klik op een dag om te filteren${state.day ? '; die dagfilter telt hier zelf niet mee' : ''}.${first > since && first !== '9999' ? ` Geen gegevens van vóór ${shortDay(first)}.` : ''}`);
   message(part, total ? '' : 'Geen advertenties om te tellen met deze filters.');
   if (!total) return;
   const { ticks, at } = scale(0, Math.max(...Object.values(count)));
