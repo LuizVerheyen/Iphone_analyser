@@ -1,6 +1,6 @@
 // Shared filter bar, chips and the mobile filter sheet. Nodes are made once and only patched after that,
 // so an update never closes an open select or throws away what is being typed.
-import { state, data, setFilter, clearFilters, selectors, euros, TABS, SORTS, RIDES } from './state.js';
+import { state, data, setFilter, clearFilters, selectors, euros, TABS, SORTS, RIDES, PERIODS } from './state.js';
 import { esc, eur, dayLabel, plural } from './format.js';
 import { node, icon, segmented, setText, createSheet, emptyState } from './ui.js';
 import { mode } from './session.js';
@@ -16,7 +16,7 @@ let tabs, controls, fields, search, sort, button, foot, sheet, typing = null;
 export function mountFilters(root) {
   tabs = segmented({ label: 'Toon', value: state.view, options: TABS.map(([value, label]) => ({ value, label, count: '' })), onChange: view => setFilter({ view }) });
   fields = node('<div class="filter-fields"></div>');
-  fields.append(select('model', 'Model', 'phone', [['', 'Alle modellen']]), select('minProfit', 'Minimumwinst', 'euro', [['', 'Elke winst']]),
+  fields.append(select('model', 'Model', 'phone', [['', 'Alle modellen']]), select('period', 'Periode', 'calendar', PERIODS), select('minProfit', 'Minimumwinst', 'euro', [['', 'Elke winst']]),
     node(`<label class="field field--maxPrice"><span class="field-label">Max. vraagprijs</span><span class="field-box">${icon('tag', 'i--sm')}<input type="text" inputmode="numeric" data-filter="maxPrice" placeholder="Max. prijs" autocomplete="off" enterkeyhint="done"></span></label>`),
     select('maxMin', 'Maximale rijtijd', 'car', RIDES), select('from', 'Vanaf', 'pin', [['any', 'vanaf elk adres']]));
   search = node(`<label class="field field--search"><span class="field-label">Zoeken in titel</span><span class="field-box">${icon('search', 'i--sm')}<input type="search" data-filter="q" placeholder="Zoek in titel" autocomplete="off" enterkeyhint="search" aria-keyshortcuts="/"><kbd class="kbd" aria-hidden="true">/</kbd></span></label>`);
@@ -97,7 +97,7 @@ export function updateFilters() {
   tabs.set(state.view); // after the counts: it measures
 
   const active = activeFilters();
-  const inSheet = active.filter(f => ['model', 'minProfit', 'maxPrice', 'maxMin'].includes(f.key)).length;
+  const inSheet = active.filter(f => ['model', 'period', 'minProfit', 'maxPrice', 'maxMin'].includes(f.key)).length;
   const badge = button.querySelector('.badge');
   badge.hidden = !inSheet;
   setText(badge, String(inSheet));
@@ -120,6 +120,7 @@ export function activeFilters() {
   const list = [];
   if (state.day) list.push({ key: 'day', label: `Dag: ${dayLabel(state.day)}` });
   if (state.model) list.push({ key: 'model', label: data?.listings.find(l => l.model === state.model)?.modelLabel ?? state.model });
+  if (state.period) list.push({ key: 'period', label: `Geplaatst: ${state.period === '1' ? 'vandaag' : `laatste ${state.period} dagen`}` });
   if (state.minProfit) list.push({ key: 'minProfit', label: `Winst ≥ ${eur(+state.minProfit)}`, off: state.view === 'bids' });
   if (state.maxPrice) list.push({ key: 'maxPrice', label: `Vraagprijs ≤ ${eur(+state.maxPrice)}` });
   if (state.maxMin) list.push({ key: 'maxMin', label: `≤ ${state.maxMin} min${state.from === 'any' ? '' : ` vanaf ${state.from}`}` });

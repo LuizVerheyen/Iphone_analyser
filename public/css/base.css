@@ -222,15 +222,22 @@ main { max-width: 1440px; margin-inline: auto; padding: var(--s24) var(--gut) va
   .filter-bar .field--search { flex: 1 1 140px; }
 }
 .filter-fields:has(.field--from:not([hidden])) ~ .field--search .kbd { display: none; }
-@media (641px <= width < 1200px) {
+/* Every row of the grid is full: "from" comes in the space that the travel time or the search field leaves. */
+@media (641px <= width < 1280px), (641px <= width < 1320px) and (pointer: coarse) { /* the larger text on touch needs more room */
   .filter-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .filter-tabs { grid-column: 1 / -1; }
-  .filter-bar .field--from, .filter-fields:has(.field--from:not([hidden]), .field--maxMin[hidden]) ~ .field--search { grid-column: span 2; max-width: none; }
+  .filter-bar .field--from { max-width: none; }
+  .filter-bar .field--maxMin:has(+ .field--from[hidden]), .filter-fields:has(.field--maxMin:not([hidden])) ~ .field--search { grid-column: span 2; }
+}
+@media (900px <= width < 1280px), (900px <= width < 1320px) and (pointer: coarse) {
+  .filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .filter-bar .field--maxMin:has(+ .field--from[hidden]) { grid-column: auto; }
+  .filter-fields:has(.field--maxMin[hidden]) ~ .field--search { grid-column: span 3; }
 }
 @media (900px <= width < 1500px) and (height >= 500px) {
   .filter-bar:has(.field--from:not([hidden])) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .filter-tabs { grid-column: 1 / -1; }
-  .filter-bar .field--from { grid-column: span 2; max-width: none; }
+  .filter-bar .field--from { max-width: none; }
   .filter-fields:has(.field--from:not([hidden])) ~ .field--search { grid-column: auto; }
 }
 @media (width < 641px) {

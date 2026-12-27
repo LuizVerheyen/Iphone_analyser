@@ -39,7 +39,7 @@ The same paths locally and online. Accounts, settings and Telegram exist online 
 
 ## Module contract
 
-- `state.js`: `state` (filters `view, model, maxMin, from, q, sort, minProfit, maxPrice, day`; persisted under localStorage `iphone-deals-filters`
+- `state.js`: `state` (filters `view, model, period, maxMin, from, q, sort, minProfit, maxPrice, day`; persisted under localStorage `iphone-deals-filters`
   except `day`; old saved values must keep working), `data`, `setFilter(patch)`, `subscribe(fn)`, `selectors`: `live()`, `filtered()` (all filters, sorted),
   `inTab(list, view)`, `byId(id)`, `isLive(l)`. `load()` keeps the last good data when a request fails.
 - Each view module exports `mount(el)`, `update()`, `show()`, `hide()`. `main.js` imports the view on first visit (`import()`), so MapLibre loads only when the map opens.
@@ -105,7 +105,7 @@ Online there is a Content-Security-Policy: scripts and `on...=""` handlers work 
 - 641-1023px: the same destinations in the top bar. With Berichten the name goes below 900px and the status text below 768px.
 - <= 640px: top bar with brand, status and refresh (online also the account button; below 390px the name goes, from 641 to 699px the status text); glass bottom navigation with safe-area inset.
 - Hash routes `#/deals`, `#/kaart`, `#/analyse`; `?ad=<id>` opens the detail panel, so Back closes it.
-- Filter bar shared by all views, tabs on their own row, the fields on one row from 1200px (from 1500px when a travel time is set; a select there is as wide as its longest option) and in a grid of 3 or 4 columns below that: tabs (Goede deals, Biedkansen, Kapot, Werkend, Alles, with counts), model, minimum profit, maximum asking price (typed, whole euros), travel time + from,
+- Filter bar shared by all views, tabs on their own row, the fields on one row from 1280px (on touch from 1320px, from 1500px when a travel time is set; a select there is as wide as its longest option) and in a grid of 3 or 4 columns below that: tabs (Goede deals, Biedkansen, Kapot, Werkend, Alles, with counts), model, period (posted today or in the last n days), minimum profit, maximum asking price (typed, whole euros), travel time + from,
   search, sort. On mobile: tabs scroll, search stays, the rest sits behind a "Filters" button with a count, in a bottom sheet. Active filters as removable chips.
   A phone on its side (lower than 500px) gets the same: tabs, search and the button on one row, so the map fits on one screen.
 - Keys: `/` search, `1` `2` `3` views, `Esc` closes. No shortcuts while typing.
@@ -151,7 +151,7 @@ Live listings, follows the shared filters, sample sizes always visible. Hand-mad
 
 1. Tiles: good deals, average profit of good deals, highest profit, live listings.
 2. Profit distribution: histogram, bins of EUR 50, outer bins open-ended, coloured by band, line at 0.
-3. New ads per day, 30 days: click filters on a day (existing behaviour).
+3. New ads per day, 30 days: click filters on a day (existing behaviour). Days before a chosen period say "buiten je periode" and cannot be clicked.
 4. Asking price per model: median per posting week, working phones, no bids, price >= 50, at least 3 ads per point; pick a model; state that data starts in December 2026.
 5. Region: top 10 cities by number of good deals. When no city has two of them: by number of ads, and the title says so; on the tab "Goede deals" that counts the ads of every tab, within the other filters. Click opens the city's best ad on the map.
 6. Five most profitable deals, opens the detail panel.
@@ -186,7 +186,7 @@ Headings: the shell has the `<h1>`, a view starts at `<h2>`. `document.body.data
 
 | Export | |
 |---|---|
-| `state` | `{ view, model, maxMin, from, q, sort, minProfit, day }`; all strings, `''` = off, `day` = `'YYYY-MM-DD'` or `null`. Read only: change it with `setFilter` |
+| `state` | `{ view, model, period, maxMin, from, q, sort, minProfit, maxPrice, day }`; all strings, `''` = off, `period` = number of days with today included (`'1'` = today), `day` = `'YYYY-MM-DD'` or `null`. Setting `period` clears `day` and the other way round. Read only: change it with `setFilter` |
 | `data`, `loadError` | live bindings; `data` is `null` until the first good load |
 | `status()` | `'loading'`, `'ok'`, `'busy'` (server scrapes) or `'error'` |
 | `setFilter(patch)`, `clearFilters()` | invalid values are ignored; clear leaves tab, sorting and `from` alone |
@@ -231,7 +231,7 @@ Esc, scrim, close button, swipe down on the head, focus return and scroll lock a
 `topSheet()` -> the modal sheet on top, if any; `sheetchange` on `document` tells that the open sheets changed.
 
 Attributes that work anywhere: `data-tip="text"` (tooltip on hover and focus; add `tabindex="0"` when the element is not focusable),
-`data-clear="all | tab | model | minProfit | maxMin | q | day"` (clears that filter), `data-retry` (loads again).
+`data-clear="all | tab | model | period | minProfit | maxPrice | maxMin | q | day"` (clears that filter), `data-retry` (loads again).
 
 ### filters.js, anim.js, theme.js
 

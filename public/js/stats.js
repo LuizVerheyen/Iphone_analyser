@@ -1,6 +1,6 @@
 // Analytics view. Nodes are made once in mount() and patched after that, so focus, open tables and scroll survive an update.
 import { state, data, selectors, setFilter, TABS } from './state.js';
-import { esc, eur, eurSigned, num, plural, dayLabel, isoDay, modelName, storage } from './format.js';
+import { esc, eur, eurSigned, num, plural, dayLabel, isoDay, periodStart, modelName, storage } from './format.js';
 import { icon, mapHref, node, setText, skeleton, toast } from './ui.js';
 import { spring, countUp } from './anim.js';
 import { noResults, activeFilters } from './filters.js';
@@ -234,25 +234,27 @@ function renderDays(list) {
   const part = parts.days, days = [];
   for (let i = DAYS - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(isoDay(d)); }
   const first = data.listings.reduce((a, l) => l.posted < a ? l.posted : a, '9999'); // before this day we know nothing, which is not zero
+  const since = state.period ? periodStart(+state.period) : days[0];
+  const why = d => d < since ? 'buiten je periode' : d < first ? 'geen gegevens' : ''; // no count for this day
   const count = Object.fromEntries(days.map(d => [d, 0]));
   for (const l of list) if (l.posted in count) count[l.posted]++;
   const total = days.reduce((s, d) => s + count[d], 0);
-  setText(part.note, `n = ${ads(total)} van de laatste ${DAYS} dagen die nu nog online staan, op plaatsingsdatum. Klik op een dag om te filteren${state.day ? '; die dagfilter telt hier zelf niet mee' : ''}.${first > days[0] && first !== '9999' ? ` Geen gegevens van vóór ${shortDay(first)}.` : ''}`);
+  setText(part.note, `n = ${ads(total)} van ${state.period === '1' ? 'vandaag' : `de laatste ${state.period || DAYS} dagen`} die nu nog online staan, op plaatsingsdatum. Klik op een dag om te filteren${state.day ? '; die dagfilter telt hier zelf niet mee' : ''}.${first > since && first !== '9999' ? ` Geen gegevens van vóór ${shortDay(first)}.` : ''}`);
   message(part, total ? '' : 'Geen advertenties om te tellen met deze filters.');
   if (!total) return;
   const { ticks, at } = scale(0, Math.max(...Object.values(count)));
   grid(part.y, ticks, at, num);
   part.area.classList.toggle('has-sel', !!state.day);
   part.area.querySelectorAll('.st-col').forEach((col, i) => {
-    const day = days[i], known = day >= first;
+    const day = days[i], none = why(day);
     col.dataset.day = day;
-    label(col, `${dayLabel(day)}: ${known ? `${num(count[day])} ${count[day] === 1 ? 'nieuwe advertentie' : 'nieuwe advertenties'}` : 'geen gegevens'}`);
+    label(col, `${dayLabel(day)}: ${none || `${num(count[day])} ${count[day] === 1 ? 'nieuwe advertentie' : 'nieuwe advertenties'}`}`);
     col.setAttribute('aria-pressed', day === state.day);
-    if (known) col.removeAttribute('aria-disabled'); else col.setAttribute('aria-disabled', 'true');
+    if (none) col.setAttribute('aria-disabled', 'true'); else col.removeAttribute('aria-disabled');
     grow(col.firstElementChild, at(count[day]));
   });
   setHtml(part.x, days.map((d, i) => i % 5 === 4 ? `<span style="left:${(i + .5) / DAYS * 100}%">${dayLabel(d)}</span>` : '').join(''));
-  table(part, ['Dag', 'Nieuwe advertenties'], days.map(d => [dayLabel(d), d >= first ? num(count[d]) : 'geen gegevens']).reverse());
+  table(part, ['Dag', 'Nieuwe advertenties'], days.map(d => [dayLabel(d), why(d) || num(count[d])]).reverse());
 }
 
 function renderTrend() {

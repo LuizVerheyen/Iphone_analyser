@@ -1,17 +1,19 @@
 // Filters, data and everything derived from them. No DOM.
-import { bestRide } from './format.js';
+import { bestRide, periodStart } from './format.js';
 import { api, mode, whoami } from './session.js';
 
 const STORE = 'iphone-deals-filters'; // same key as the old page, so saved filters survive
 export const TABS = [['deals', 'Goede deals'], ['bids', 'Biedkansen'], ['broken', 'Kapot'], ['working', 'Werkend'], ['all', 'Alles']];
 export const SORTS = [['profit', 'Hoogste winst'], ['posted', 'Nieuwste eerst'], ['price', 'Laagste prijs'], ['ride', 'Dichtstbij']];
 export const RIDES = [['', 'Elke afstand'], ['20', '≤ 20 min'], ['30', '≤ 30 min'], ['45', '≤ 45 min'], ['60', '≤ 1 uur'], ['90', '≤ 1,5 uur']];
+// The value is the number of days, never a date, so a saved choice moves along with today.
+export const PERIODS = [['', 'Elke periode'], ['1', 'Vandaag (nieuw)'], ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 21, 30].map(n => [String(n), `Laatste ${n} dagen`])];
 
-const DEFAULTS = { view: 'deals', model: '', maxMin: '', from: 'any', q: '', sort: 'profit', minProfit: '', maxPrice: '', day: null };
+const DEFAULTS = { view: 'deals', model: '', period: '', maxMin: '', from: 'any', q: '', sort: 'profit', minProfit: '', maxPrice: '', day: null };
 const oneOf = list => v => list.some(([k]) => k === v);
 const text = v => typeof v === 'string';
 const VALID = {
-  view: oneOf(TABS), sort: oneOf(SORTS), maxMin: oneOf(RIDES), model: text, from: text, q: text,
+  view: oneOf(TABS), sort: oneOf(SORTS), maxMin: oneOf(RIDES), period: oneOf(PERIODS), model: text, from: text, q: text,
   minProfit: v => text(v) && /^\d{0,5}$/.test(v), maxPrice: v => text(v) && /^\d{0,5}$/.test(v),
   day: v => v === null || (text(v) && /^\d{4}-\d\d-\d\d$/.test(v)),
 };
@@ -39,13 +41,15 @@ function emit(type) {
 }
 
 export function setFilter(patch) {
-  Object.assign(state, clean(patch));
+  patch = clean(patch);
+  if (patch.period) patch.day = null; else if (patch.day) patch.period = ''; // one of the two: the last one chosen wins
+  Object.assign(state, patch);
   const { day, ...keep } = state;
   try { localStorage.setItem(STORE, JSON.stringify(keep)); } catch { /* storage full or blocked: filters still work this visit */ }
   emit('filter');
 }
 export function forgetFilters() { try { localStorage.removeItem(STORE); } catch { /* storage blocked: nothing was saved */ } }
-export const clearFilters = () => setFilter({ model: '', maxMin: '', q: '', minProfit: '', maxPrice: '', day: null });
+export const clearFilters = () => setFilter({ model: '', period: '', maxMin: '', q: '', minProfit: '', maxPrice: '', day: null });
 
 // Loading: one request at a time and one timer, fast while the server scrapes.
 let inflight = null, timer;
@@ -114,10 +118,10 @@ const sorters = {
   price: (a, b) => (a.price || 1e9) - (b.price || 1e9),
   ride: (a, b) => rideMin(a) - rideMin(b),
 };
-// Model, travel time, asking price and search: what the tab counts are based on.
+// Model, period, travel time, asking price and search: what the tab counts are based on.
 const base = () => once('base', () => {
-  const q = state.q.trim().toLowerCase();
-  return selectors.live().filter(l => (!state.model || l.model === state.model) && rideOk(l) && priceOk(l) && (!q || l.title.toLowerCase().includes(q)));
+  const q = state.q.trim().toLowerCase(), since = state.period && periodStart(+state.period);
+  return selectors.live().filter(l => (!state.model || l.model === state.model) && l.posted >= since && rideOk(l) && priceOk(l) && (!q || l.title.toLowerCase().includes(q)));
 });
 
 export const selectors = {

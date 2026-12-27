@@ -19,6 +19,12 @@ export const plural = (n, one, many) => `${whole.format(n)} ${n === 1 ? one : ma
 
 export const isoDay = d => d.toLocaleDateString('sv');
 export const today = () => isoDay(new Date());
+// First day of the last n days. Today counts, so n = 1 is today.
+export function periodStart(n, now = new Date()) {
+  const d = new Date(now);
+  d.setDate(d.getDate() - (n - 1));
+  return isoDay(d);
+}
 export function ago(iso) {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60e3);
   return m < 1 ? 'zonet' : m < 60 ? `${m} min geleden` : m < 1440 ? `${Math.round(m / 60)} u geleden` : `${Math.round(m / 1440)} d geleden`;
