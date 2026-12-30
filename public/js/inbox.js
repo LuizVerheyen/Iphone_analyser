@@ -1,6 +1,6 @@
 // The 2dehands inbox: asks our server for the chats, keeps the number on the button right and shows the notifications.
 // Always loaded; the panel itself (messages.js) comes with the first click. Contract: docs/BERICHTEN.md.
-import { esc, photoImg } from './format.js';
+import { esc, idList, photoImg } from './format.js';
 import { icon, node, photoFallback, setText, toast, topSheet } from './ui.js';
 import { call, me } from './session.js';
 import { selectors } from './state.js';
@@ -15,6 +15,24 @@ export const account = () => me?.user.messages; // { linked, here }; undefined: 
 export const findChat = id => inbox.chats?.find(c => c.id === id);
 export const chatAbout = listingId => inbox.chats?.find(c => String(c.listingId) === String(listingId));
 const tell = () => document.dispatchEvent(new CustomEvent('inbox'));
+
+// The ads whose seller already got a message. Kept per user on this device, because 2dehands gives only the newest chats and none without a login.
+let mine = { key: '', ids: new Set() };
+const stored = key => { try { return idList(localStorage.getItem(key)); } catch { return []; } };
+function contacts() {
+  const key = `phonedeals-gecontacteerd-${me.user.email}`;
+  if (mine.key !== key) mine = { key, ids: new Set(stored(key)) };
+  return mine.ids;
+}
+export const contacted = listingId => !!account() && contacts().has(String(listingId));
+function remember(listingIds) {
+  const ids = contacts(), fresh = listingIds.filter(id => id != null && !ids.has(String(id)));
+  if (!fresh.length) return;
+  for (const id of [...stored(mine.key), ...fresh]) ids.add(String(id)); // another tab may have added some
+  try { localStorage.setItem(mine.key, JSON.stringify([...ids])); } catch { /* storage blocked: the marks last this visit */ }
+}
+export function markContacted(listingId) { remember([listingId]); tell(); }
+
 const time = c => new Date(c.last?.at ?? NaN).getTime();
 
 let era = 0;          // goes up when an account is linked or unlinked: older answers do not count any more
@@ -87,6 +105,7 @@ function take(chats) {
     newest = Math.max(newest, known.get(c.id));
   }
   Object.assign(inbox, { chats, problem: '' });
+  remember(chats.map(c => c.listingId));
   for (const el of cards()) if (findChat(el.dataset.id)?.unread === 0) dismiss(el); // read elsewhere
   showNumber();
   if (fresh.length) notify(fresh.sort((a, b) => time(a) - time(b)));

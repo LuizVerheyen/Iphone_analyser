@@ -36,6 +36,11 @@ export function dayLabel(day) {
   return diff === 0 ? 'vandaag' : diff === 1 ? 'gisteren' : new Date(day).toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' });
 }
 
+// A stored list of ids, [] when it is missing or damaged.
+export function idList(json) {
+  try { const list = JSON.parse(json); return Array.isArray(list) ? list.map(String) : []; } catch { return []; }
+}
+
 export const PART = { screen: 'Scherm', battery: 'Batterij', backglass: 'Achterglas', port: 'Laadpoort', camera: 'Camera' };
 export const modelName = l => l.model ? l.modelLabel : 'Model onbekend';
 export const storage = l => !l.storage ? '' : l.storage >= 1024 ? '1 TB' : `${l.storage} GB`;

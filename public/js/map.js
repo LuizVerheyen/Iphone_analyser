@@ -6,7 +6,8 @@ import { icon, node, skeleton, createSheet, emptyState, errorState, photoFallbac
 import { appear, reduced, spring } from './anim.js';
 import { theme } from './theme.js';
 import { noResults, activeFilters } from './filters.js';
-import { openDetail, isBid, maxLabel, risks } from './detail.js';
+import { openDetail, isBid, maxLabel, risks, contactedTag } from './detail.js';
+import { contacted } from './inbox.js';
 import { TILES, MAX_ZOOM, feature, isRisk, maxProfit, radiusOf, mapStyle, themePaint, riskImage } from './map-style.js';
 
 const PAGE = 60;
@@ -88,6 +89,13 @@ export function mount(el) {
     if (wide.matches || !l || !isLive(l) || list.includes(l)) return select(address('toon'), { move: false });
     target = { id: selected, zoom: 0, covered: false };
     aim();
+  });
+  document.addEventListener('inbox', () => { // contacted: only the rows and the preview, the markers do not show it
+    for (const row of [rows, stack?.rows].flatMap(ul => [...ul?.querySelectorAll('.map-row') ?? []])) {
+      const l = selectors.byId(row.dataset.id);
+      if (l) fillRow(row, l);
+    }
+    if (!$('preview').hidden) showPreview(hovered);
   });
   document.addEventListener('themechange', () => { if (ready) themePaint(map, theme()); });
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setFull(false); });
@@ -314,7 +322,7 @@ function showPreview(id) {
     <p class="map-preview-win"><b class="num ${winTone(l)}">${bid ? 'Bod' : l.profit == null ? 'Winst onbekend' : eurSigned(l.profit)}</b>${bid ? `<span class="muted num">bied max ${maxLabel(l)}</span>` : m == null ? '' : `<span class="muted num">winst · marge ${pct(m)}</span>`}</p>
     <h3>${esc(modelName(l))} <span class="muted">${storage(l)}</span></h3>
     <p class="num">${askingPrice(l)} ${icon('arrow-right', 'i--sm')} ${l.sellPrice == null ? 'verkoop onbekend' : `verkoop ${eur(l.sellPrice)}`}</p>
-    <p>${condition(l)}</p>
+    <p>${condition(l)}</p>${contacted(l.id) ? `<p>${contactedTag}</p>` : ''}
     ${risks(l).map(r => `<p class="map-risk ${r.tone}">${icon(r.icon, 'i--sm')}${r.label}</p>`).join('')}
     <p class="muted num">${place(l)}<br>${dayLabel(l.posted)}</p></div>`;
   if (html !== previewHtml) card.innerHTML = previewHtml = html;
@@ -332,9 +340,13 @@ const rowHtml = l => {
   return `<span class="map-photo">${photo(l)}</span>
     <span class="map-row-text"><b>${esc(modelName(l))} <span class="muted">${storage(l)}</span></b><span class="num">${askingPrice(l)}</span><span class="muted num">${place(l)}</span>
       ${risk.map(r => `<span class="map-risk ${r.tone}">${icon(r.icon, 'i--sm')}${r.label}</span>`).join('')}</span>
-    <span class="map-row-win num">${bid ? `<span class="muted">bied max</span><b>${maxLabel(l)}</b>` : l.profit == null ? '<span class="muted">winst onbekend</span>' : `<span class="muted">winst</span><b class="${winTone(l)}">${eurSigned(l.profit)}</b>`}</span>`;
+    <span class="map-row-win num">${bid ? `<span class="muted">bied max</span><b>${maxLabel(l)}</b>` : l.profit == null ? '<span class="muted">winst onbekend</span>' : `<span class="muted">winst</span><b class="${winTone(l)}">${eurSigned(l.profit)}</b>`}</span>${contacted(l.id) ? contactedTag : ''}`;
 };
 const drawn = new WeakMap(); // row -> its HTML, so only changed rows are touched
+function fillRow(row, l) {
+  const html = rowHtml(l);
+  if (drawn.get(row) !== html) { drawn.set(row, html); row.innerHTML = html; }
+}
 
 function fillRows(ul, items) {
   const focus = ul.contains(document.activeElement) ? document.activeElement : null;
@@ -346,8 +358,7 @@ function fillRows(ul, items) {
   let next = ul.firstElementChild;
   for (const l of items) {
     const li = old.get(l.id) ?? node(`<li><button type="button" class="map-row" data-id="${esc(l.id)}"></button></li>`);
-    const html = rowHtml(l);
-    if (drawn.get(li) !== html) { drawn.set(li, html); li.firstElementChild.innerHTML = html; }
+    fillRow(li.firstElementChild, l);
     if (li === next) next = next.nextElementSibling; else ul.insertBefore(li, next); // moving a row costs it the focus
   }
   if (focus?.isConnected && focus !== document.activeElement) focus.focus({ preventScroll: true });

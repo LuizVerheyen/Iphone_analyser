@@ -3,7 +3,7 @@ import { askingPrice, esc, fillTemplate, httpsUrl, leftovers } from './format.js
 import { createSheet, icon, setText, stylesheet, toast } from './ui.js';
 import { selectors, subscribe } from './state.js';
 import { me } from './session.js';
-import { account, ask, chatAbout, inbox, openPanel, poll, refresh } from './inbox.js';
+import { account, ask, chatAbout, inbox, markContacted, openPanel, poll, refresh } from './inbox.js';
 import { NOT_SENT, UNSURE } from './messages.js';
 
 const NO_COPY = 'Kopiëren lukt niet. Kopieer de tekst zelf en open de advertentie.';
@@ -152,6 +152,7 @@ async function send() {
   if (!me?.user) return; // the session ended, the page loads again
 
   const open = here();
+  if (!code || code === 'exists') markContacted(id);
   if (!code) {
     delete drafts[id];
     draft(id).sent = true; // the list of chats can be behind

@@ -5,6 +5,7 @@ import { icon, mapHref, node, photoFallback, setText, skeleton, wide } from './u
 import { appear, spring, stagger, stop, countUp, reduced } from './anim.js';
 import { noResults } from './filters.js';
 import { openDetail, isBid, maxLabel, risks } from './detail.js';
+import { account, contacted } from './inbox.js';
 
 const PAGE = 60;
 const cards = new Map(); // listing id -> { el, parts }: the card on screen and the HTML it was made from
@@ -32,7 +33,9 @@ export function mount(el) {
     clearTimeout(still);
     still = setTimeout(() => grid.classList.remove('is-scrolling'), 250);
   }, { passive: true });
-  wide.addEventListener('change', () => { for (const id of cards.keys()) { const l = selectors.byId(id); if (l) sync(l); } }); // the map links
+  const syncAll = () => { for (const id of cards.keys()) { const l = selectors.byId(id); if (l) sync(l); } };
+  wide.addEventListener('change', syncAll); // the map links
+  document.addEventListener('inbox', syncAll); // contacted
   // The card is a real link to the ad, so Ctrl and middle click work by themselves; a plain click opens the panel.
   grid.addEventListener('click', e => {
     const a = e.target.closest('.deal-open');
@@ -87,6 +90,7 @@ function renderHelp() {
     ['Defect gegokt', 'De advertentie zegt niet wat er kapot is, dus we rekenen met een scherm.'],
     ['Verdacht goedkoop', 'Werkend toestel onder de helft van de verkoopwaarde: oplichting, namaak of lokbod?'],
     ['Rijtijd', 'Een schatting op basis van de afstand in vogelvlucht, vanaf elk van je adressen. Het dichtste staat bovenaan.'],
+    ...(account() ? [['Gecontacteerd', 'Je stuurde de verkoper al een bericht via 2dehands.']] : []),
   ].map(([term, text]) => `<div><dt>${term}</dt><dd>${esc(text)}</dd></div>`).join('');
   if (html !== helpHtml) $('help').innerHTML = helpHtml = html;
 }
@@ -102,7 +106,7 @@ function rideRows({ rides }) {
 // The card as four blocks (photo, flags, text, actions), so a changed price does not reload the photo.
 function parts(l) {
   const d = l.damage, bid = isBid(l), url = httpsUrl(l.url);
-  const flags = [l.deal && 'Goede deal', l.bidChance && 'Biedkans', Date.now() - Date.parse(l.firstSeen) < 864e5 && 'Nieuw'].filter(Boolean);
+  const flags = [contacted(l.id) && `${icon('check', 'i--sm')}Gecontacteerd`, l.deal && 'Goede deal', l.bidChance && 'Biedkans', Date.now() - Date.parse(l.firstSeen) < 864e5 && 'Nieuw'].filter(Boolean);
   const amount = bid ? maxLabel(l) : eurSigned(l.profit);
   const tone = bid || !l.profit ? '' : l.profit > 0 ? 'profit' : 'bad';
   const tags = risks(l).map(r => `<span class="tag ${r.tone}">${icon(r.icon, 'i--sm')}${r.label}</span>`).join('')

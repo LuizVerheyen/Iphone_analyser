@@ -120,9 +120,10 @@ Header: number of good deals, then counters: average profit of good deals, highe
 
 Card, in reading order: photo 4:3 (fallback phone icon; fixed ratio, no layout shift), **profit** as the largest number with its label, model + storage,
 asking price -> resale value on one line, condition tags, shortest travel time with km, city and age. A thin emerald edge marks `deal`.
+Flags over the photo, beside the quick actions: "Gecontacteerd" with a check (the seller already got a message, see `docs/BERICHTEN.md`), "Goede deal", "Biedkans", "Nieuw".
 Bids show "Bied max" instead of profit. Hover: raise 2px, photo scale 1.03, quick actions (advertentie openen, op kaart tonen); held back while the page scrolls and 250 ms after (`.is-scrolling`), because it costs frames on every card that passes under the mouse. Click opens the detail panel; Ctrl/middle click opens the ad.
 
-Detail panel: right side, 440px, from 1024px; bottom sheet below that (drag handle, swipe down to close, half and full height). Contents, in this order: photo and original title,
+Detail panel: right side, 440px, from 1024px; bottom sheet below that (drag handle, swipe down to close, half and full height). Contents, in this order: photo and original title (with the tag "Gecontacteerd" under place and date),
 one result line ("Winst +€ 131 · marge 41%", "Bied max € X"; visible at half height on a phone), risks with explanation, the calculation as a sum (verkoop - reparatie per part - vraagprijs = winst) with margin,
 buy/bid max and the sample size behind the resale value, description, travel per home, price history (step line from 2 points on; with 1 point "Nog geen prijswijziging gezien"), first seen / last seen, buttons "Stuur bericht" (with an account; "Open gesprek" when there is a chat), "Open advertentie" and "Toon op kaart".
 Focus moves in and returns; `Esc` closes. "Toon op kaart" (here and on the card) links to `#/kaart?ad=ID` from 1024px and to `?toon=ID` below that, where the sheet would cover the map: `mapHref(id)`.
@@ -139,10 +140,10 @@ MapLibre GL with OpenFreeMap vector tiles (no key, no cost). Own light and dark 
 - Strong glow and pulse only for `deal` listings. `suspicious`, Face ID and iCloud-lock listings never glow: amber dashed-looking ring and a warning in the preview.
 - `profit == null` (bids, unknown): small hollow ring, label "winst onbekend" or "bod". Never drawn as EUR 0. Legend explains colour, size and ring.
 - Clusters: neutral glass circle with count, ring in the colour of the best deal inside. Click zooms; when members share one coordinate (2709 ads sit on 555 points) open a list of them instead.
-- Hover: preview card beside the marker (photo, model, storage, asking price, resale, profit large, margin, condition, city, km + minutes, age). `pointer-events: none` on the card, 80 ms close delay, flips at edges.
+- Hover: preview card beside the marker (photo, model, storage, asking price, resale, profit large, margin, condition, the tag "Gecontacteerd", city, km + minutes, age). `pointer-events: none` on the card, 80 ms close delay, flips at edges.
   Keyboard and touch users reach the same through the list. Touch: tap opens the bottom sheet.
 - Click: selected ring, `easeTo` with padding for the panel, `openDetail`. Closing removes the ring.
-- Desktop: list (360px) beside the map, limited to the visible area, hover in list highlights marker and the other way round. Mobile: full-height map, button "Lijst".
+- Desktop: list (360px) beside the map, limited to the visible area, hover in list highlights marker and the other way round. The tag "Gecontacteerd" has its own line in a row, also at 320px; markers do not show it. Mobile: full-height map, button "Lijst".
 - Controls (glass): zoom, reset to all results, fullscreen (CSS fallback where the API is missing), legend. Homes are not shown.
 - If WebGL or tiles fail: say so and keep the list usable.
 
@@ -207,7 +208,7 @@ Results are cached and shared: copy (`[...list]`) before you sort. The minimum p
 `esc(s)`, `httpsUrl(u)` (`''` unless https; still needs `esc`), `eur(n)`, `eurSigned(n)` (+€ 80), `num(n)`, `pct(0.35)`, all "onbekend" for null;
 `plural(n, 'advertentie', 'advertenties')`, `ago(iso)`, `dayLabel(day)`, `isoDay(date)`, `today()`, `periodStart(n)` (first of the last n days), `wholeDays(text)` (typed text -> digits, `''` = none), `PART[part]`, `modelName(l)`, `storage(l)` (`''` when unknown),
 `askingPrice(l)` ("€ 120", "Bieden vanaf € 50", "Bieden", "Gratis", "Prijs onbekend"), `margin(l)` (fraction or `null`), `bestRide(l)` (`{ home, km, min }` or `null`),
-`photoImg(url, size, attrs)`: the `<img>` of an ad, `''` without one. `size` = 83 (358px wide), 84 (498), 85 (726, deal card) or 86 (1024, side panel); left out = the stored 147px (map list). Needs `photoFallback(host)` around it.
+`idList(json)` (stored ids, `[]` when damaged), `photoImg(url, size, attrs)`: the `<img>` of an ad, `''` without one. `size` = 83 (358px wide), 84 (498), 85 (726, deal card) or 86 (1024, side panel); left out = the stored 147px (map list). Needs `photoFallback(host)` around it.
 
 ### ui.js
 
@@ -250,6 +251,11 @@ All of them jump to the end state with reduced motion, in a hidden tab or withou
 `mode` (`null`, `'local'`, `'online'`, `'out'`) and `me` are live bindings. `api(path, { method, body, timeout })` = fetch for `/app/*`; a 401 while online signs out. `send(path, options)` -> `{ error, home }`, `error` empty when it worked. `call(path, options)` -> `{ code, answer }`, for routes that do not answer with `me`.
 `saveSettings(patch)` sends all settings; use what comes back in `me`, the server can raise `alertMinProfit`. `booted()` ends the loading screen, `logo` is a copy of its SVG.
 `errorText(code)`, `homesEditor()`, `templatesEditor()` (account sheet only), `telegramSetup()` and `linkSetup()` (2dehands) are shared by the start-up steps and the account sheet.
+
+### inbox.js
+
+`contacted(id)`: did the seller of this ad already get a message? Always `false` without Berichten. `markContacted(id)` after a first message. `contactedTag` in detail.js is the tag.
+The event `inbox` on `document` tells about every change, and also comes with every list (30 s): touch only what really changed.
 
 ### Classes and variables
 

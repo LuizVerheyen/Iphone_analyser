@@ -3,7 +3,7 @@ import { data, isLive, selectors, subscribe } from './state.js';
 import { api, me } from './session.js';
 import { esc, httpsUrl, photoImg, eur, eurSigned, pct, plural, isBid, isoDay, dayLabel, ago, PART, modelName, storage, askingPrice, margin } from './format.js';
 import { createSheet, emptyState, icon, mapHref, photoFallback, setText, skeleton, toast, wide } from './ui.js';
-import { chatAbout, openPanel } from './inbox.js';
+import { chatAbout, contacted, openPanel } from './inbox.js';
 
 // Shared with the card.
 export { isBid };
@@ -15,6 +15,8 @@ export const risks = ({ damage: d, suspicious }) => [
   suspicious && { label: 'Verdacht goedkoop', icon: 'alert', tone: 'warn', text: 'Werkend toestel onder de helft van de verkoopwaarde: oplichting, namaak of lokbod?' },
   d.guessed && { label: 'Defect gegokt', icon: 'info', tone: 'warn', text: 'De advertentie zegt niet wat er kapot is, dus we rekenen met een scherm.' },
 ].filter(Boolean);
+
+export const contactedTag = `<span class="tag">${icon('check', 'i--sm')}Gecontacteerd</span>`;
 
 // Cents only when there are any, so the sum adds up on screen as well.
 const exact = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' });
@@ -95,7 +97,8 @@ function render() {
   const url = httpsUrl(l.url);
   paint('notice', isLive(l) ? '' : `<p class="detail-note">${icon('info', 'i--sm')}Niet meer gezien bij de laatste ophaalronde. Mogelijk verkocht of verwijderd.</p>`);
   paint('ad', `<div class="detail-photo">${icon('phone')}${photoImg(l.image, wide.matches ? 86 : 83)}</div>
-    <div class="detail-text"><h3>${esc(l.title)}</h3><p class="muted">${esc(l.city || 'Plaats onbekend')} · ${dayLabel(l.posted)}</p></div>`);
+    <div class="detail-text"><h3>${esc(l.title)}</h3><p class="muted">${esc(l.city || 'Plaats onbekend')} · ${dayLabel(l.posted)}</p><p class="detail-contacted" hidden>${contactedTag}</p></div>`);
+  hosts.ad.querySelector('.detail-contacted').hidden = !contacted(l.id); // apart: the photo stays
   paint('result', resultHtml(l));
   const found = risks(l);
   paint('risks', found.length ? `<h3>Let op</h3><ul>${found.map(r => `<li><span class="${r.tone}">${icon(r.icon)}</span><div><b class="${r.tone}">${r.label}</b><p>${r.text}</p></div></li>`).join('')}</ul>` : '');

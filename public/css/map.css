@@ -66,6 +66,9 @@ body[data-route="kaart"] .views, #view-kaart { flex: 1; min-height: 0; display: 
 .map-row-text { display: grid; min-width: 0; }
 .map-row-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-row-text b { font-size: var(--fs-14); font-weight: 500; }
+.map-row > .tag { grid-column: 2 / -1; justify-self: start; } /* its own line: beside the profit it does not fit at 320px */
+.map-row:has(> .tag) { row-gap: var(--s4); }
+.map-row:has(> .tag) .map-photo { grid-row: span 2; }
 .map-row-win { display: grid; justify-items: end; font-size: var(--fs-12); }
 .map-row-win b { font-size: var(--fs-16); font-weight: 600; letter-spacing: -.02em; }
 .map-row-sk { height: 72px; margin-bottom: var(--s8); }

@@ -26,3 +26,9 @@ test('fillTemplate: model and asking price; what the ad does not say stays a pla
   assert.deepEqual(leftovers('{Prijs} {model} {prijs} {naam}'), ['{prijs}', '{model}']);
   assert.deepEqual(leftovers('€ 250'), []);
 });
+
+test('idList: stored ids, damaged storage is an empty list', async () => {
+  const { idList } = await import('./public/js/format.js');
+  assert.deepEqual(idList('["m1",2]'), ['m1', '2']);
+  for (const json of [null, '', '{', 'null', '5', '"m1"', '{"a":1}']) assert.deepEqual(idList(json), [], String(json));
+});
