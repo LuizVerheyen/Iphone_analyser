@@ -12,7 +12,11 @@ const sha = s => crypto.createHash('sha256').update(s).digest();
 const mail = v => typeof v === 'string' ? v.trim().toLowerCase() : '';
 // PocketBase counts characters, but bcrypt refuses more than 72 bytes.
 const goodPassword = p => typeof p === 'string' && [...p].length >= 10 && [...p].length <= 71 && Buffer.byteLength(p) <= 72;
-const DEFAULTS = { name: '', onboarded: false, homes: [], minProfit: 60, alertMinProfit: 100 };
+const DEFAULTS = { name: '', onboarded: false, homes: [], minProfit: 60, alertMinProfit: 100, templates: [
+  { name: 'Nog beschikbaar', text: 'Dag, is de {model} nog beschikbaar? Zo ja, wanneer kan ik hem komen ophalen?' },
+  { name: 'Bod doen', text: 'Dag, ik heb interesse in de {model}. Je vraagt {prijs}. Wat is je beste prijs?' },
+  { name: 'Meer info', text: 'Dag, ik heb interesse in de {model}. Ik heb nog enkele vragen:\n- Hoeveel procent is de batterijconditie?\n- Is het iCloud-slot verwijderd?\n- Zijn er defecten?\nAlvast bedankt!' },
+] };
 // Anything else in the record, such as the user key, stays behind.
 const toUser = r => ({ id: r.id, email: r.email, settings: { ...DEFAULTS, ...r.settings } });
 

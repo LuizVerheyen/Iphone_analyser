@@ -21,11 +21,13 @@ h1 + .auth-go { margin-top: var(--s24); }
 .auth-links .btn { min-height: 44px; padding: 0 var(--s12); }
 
 :is(.auth, .account) .field-box { height: 44px; }
-:is(.auth, .account) :is(input, select) { font-size: var(--fs-16); } /* below 16px iOS zooms in on focus */
+.account .field-box:has(textarea) { height: auto; }
+.account textarea { display: block; width: 100%; min-height: 44px; padding: 10px; border: 0; border-radius: inherit; outline: none; background: none; color: inherit; font: inherit; line-height: 1.4; resize: vertical; }
+:is(.auth, .account) :is(input, select, textarea) { font-size: var(--fs-16); } /* below 16px iOS zooms in on focus */
 .field-box:has([aria-invalid="true"]) { border-color: var(--bad); }
 :is(.auth, .account) button:not([aria-busy]) > .i:has([href="#i-refresh"]) { display: none; } /* the spinner shows only while waiting */
 
-/* Places */
+/* Places, and the message templates in the same rows */
 .places, .places-list, .place { display: grid; gap: var(--s16); }
 .places { justify-items: start; }
 .places-list { width: 100%; }

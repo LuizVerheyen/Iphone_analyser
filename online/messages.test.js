@@ -10,7 +10,7 @@ const { listen, sleep } = require('./testing');
 
 const AN = { id: 'an' }, BOB = { id: 'bob' }, ID = 'pj39:5871xhr:2psmwk4mr', T1 = '2026-12-20T10:00:00.000Z', T2 = '2026-12-21T10:00:00.000Z', T3 = '2026-12-22T10:00:00.000Z';
 const LIST = '/rpc/conversations.getConversations', CHAT = '/rpc/conversations.getMessagesForConversation', READ = '/rpc/conversations.markAsRead', COUNT = '/header/messages/message-count';
-const WRITE = '/rpc/conversations.sendTextMessage';
+const WRITE = '/rpc/conversations.sendTextMessage', ASK = '/v/api/asq';
 const rpc = data => ({ result: { data } });
 const talk = (conversationId, more) => ({ conversationId, itemId: 'm1', title: 'iPhone 13', unreadMessagesCount: 1, otherParticipant: { id: 77, name: 'Piet' },
   latestMessage: { text: 'Hoi', senderId: 77, messageType: 'text' }, latestReceivedDate: T1, ...more });
@@ -22,7 +22,7 @@ const until = async ok => { for (let i = 0; !ok(); i++) { if (i > 500) throw new
 // an and bob are linked. `windows[i].finish(cookie)` is a user who logs in, or closes the window with null.
 async function start(t, answers = {}, options = {}) {
   const calls = [], log = t.mock.method(console, 'error', () => {});
-  const all = { [LIST]: [200, rpc([talk(ID)])], [CHAT]: [200, rpc({ messages: [] })], [READ]: [200, rpc(null)], [WRITE]: [200, rpc({ id: 'x1' })],
+  const all = { [LIST]: [200, rpc([talk(ID)])], [CHAT]: [200, rpc({ messages: [] })], [READ]: [200, rpc(null)], [WRITE]: [200, rpc({ id: 'x1' })], [ASK]: [200, { success: true }],
     '/': (req, body, n = calls.length) => [200, `<html>{"a":1,"xsrfToken":"xsrf-token-${n}"}</html>`], [COUNT]: [401, {}], ...answers };
   const server = http.createServer(async (req, res) => {
     let body = '';
@@ -126,7 +126,7 @@ test('every user has an own session and own answers', async t => {
   await assert.rejects(m.list(AN), code(409, 'unlinked'));
   assert.deepStrictEqual([m.linked(AN), m.linked(BOB)], [false, true]);
   calls.length = 0;
-  for (const p of [m.chat(AN, ID), m.markRead(AN, ID), m.send(AN, ID, 'x'), m.list({ id: '__proto__' }), m.list({ id: 'constructor' })]) await assert.rejects(p, code(409, 'unlinked'));
+  for (const p of [m.chat(AN, ID), m.markRead(AN, ID), m.send(AN, ID, 'x'), m.start(AN, 'm2', 'Hoi'), m.list({ id: '__proto__' }), m.list({ id: 'constructor' })]) await assert.rejects(p, code(409, 'unlinked'));
   assert.strictEqual(calls.length, 0);
 });
 
@@ -151,7 +151,7 @@ test('403: one question tells expired from blocked; blocked and 429 are a pause 
     assert.deepStrictEqual(paths(), [LIST, COUNT]);
     all[LIST] = [200, rpc([])];
     clock.now += 15 * 60e3 - 1;
-    for (const p of [m.list(BOB), m.chat(BOB, ID), m.markRead(BOB, ID), m.send(BOB, ID, 'x'), m.link(BOB)]) await assert.rejects(p, code(503, 'blocked'));
+    for (const p of [m.list(BOB), m.chat(BOB, ID), m.markRead(BOB, ID), m.send(BOB, ID, 'x'), m.start(BOB, 'm2', 'Hoi'), m.link(BOB)]) await assert.rejects(p, code(503, 'blocked'));
     assert.deepStrictEqual([paths(), windows.length], [[], 0]);
     clock.now += 1;
     await m.list(BOB);
@@ -213,6 +213,121 @@ test('ids and texts that are refused before anything is asked', async t => {
   for (const text of [undefined, null, 5, ['x'], '', ' \n ', 'x'.repeat(2001)]) await assert.rejects(m.send(AN, ID, text), code(400, 'message'));
   assert.strictEqual(calls.length, 0);
   await m.send(AN, ID, ' ' + '😀'.repeat(2000) + ' ');
+});
+
+test('the first message about an ad: one request like their own page, then the new chat or null', async t => {
+  const { m, all, calls, paths } = await start(t);
+  all[ASK] = () => { all[LIST] = [200, rpc([talk(ID), talk('new:1', { itemId: 'm2' })])]; return [201, { success: true }]; };
+  await m.list(AN);
+  calls.length = 0;
+  assert.deepStrictEqual(await m.start(AN, 'm2', '  Hoi\ndaar '), { id: 'new:1' });
+  assert.deepStrictEqual(calls.map(c => [c.method, c.at, c.headers['x-mp-xsrf'], c.body]), [['GET', LIST, undefined, ''], ['GET', '/', undefined, ''], ['POST', ASK, 'xsrf-token-2', { itemId: 'm2', message: 'Hoi\ndaar' }], ['GET', LIST, undefined, '']]);
+  assert.match(calls[2].headers['content-type'], /^application\/json/);
+  paths();
+  assert.strictEqual((await m.list(AN)).chats.length, 2);
+  assert.deepStrictEqual(paths(), [], 'the list that was just asked');
+
+  all[ASK] = [200, { success: true }];
+  assert.deepStrictEqual(await m.start(AN, 'a3', 'Hoi'), { id: null });
+  assert.deepStrictEqual(paths(), [LIST, '/', ASK, LIST]);
+  await assert.rejects(m.start(AN, 'a3', 'Hoi'), code(409, 'exists')); // sent, but not in the list yet
+  assert.deepStrictEqual(paths(), []);
+});
+
+test('a first message that was sent is never an error, whatever the list says afterwards', async t => {
+  const { make, all, paths, file } = await start(t, {}, { timeout: 100 });
+  const before = fs.readFileSync(file);
+  for (const after of [[500, ''], [200, '<html>'], () => null, [429, ''], [401, ''], [403, ''], [202, '', { 'x-amzn-waf-action': 'challenge' }]]) {
+    fs.writeFileSync(file, before);
+    all[LIST] = [200, rpc([])];
+    all[ASK] = () => { all[LIST] = after; return [200, { success: true }]; };
+    assert.deepStrictEqual(await make().start(AN, 'm2', 'Hoi'), { id: null });
+    assert.deepStrictEqual(paths().slice(0, 4), [LIST, '/', ASK, LIST]);
+  }
+});
+
+test('there is a chat about this ad already: exists, seen in a fresh list, and nothing is sent', async t => {
+  const { m, all, paths } = await start(t, { [LIST]: [200, rpc([])] });
+  await m.list(AN);
+  all[LIST] = [200, rpc([talk(ID)])];
+  await assert.rejects(m.start(AN, 'm1', 'Hoi'), code(409, 'exists'));
+  assert.deepStrictEqual(paths(), [LIST, LIST]);
+  for (const [answer, e] of [[[500, ''], code(503, 'tweedehands')], [[401, ''], code(409, 'expired')]]) {
+    all[LIST] = answer;
+    await assert.rejects(m.start(AN, 'm2', 'Hoi'), e);
+    assert.deepStrictEqual(paths(), [LIST]);
+  }
+  assert.ok(!m.linked(AN));
+  all[LIST] = [429, ''];
+  await assert.rejects(m.start(BOB, 'm2', 'Hoi'), code(503, 'blocked'));
+  assert.deepStrictEqual(paths(), [LIST]);
+});
+
+test('a double click sends one first message; another ad and another user go through', async t => {
+  const { m, calls } = await start(t);
+  const all = await Promise.allSettled([m.start(AN, 'm2', 'Hoi'), m.start(AN, 'm2', 'Hoi'), m.start(AN, 'm3', 'Hoi'), m.start(BOB, 'm2', 'Hoi')]);
+  assert.deepStrictEqual(all.map(r => r.value ?? r.reason.code), [{ id: null }, 'exists', { id: null }, { id: null }]);
+  assert.deepStrictEqual(calls.filter(c => c.method === 'POST').map(c => c.headers.cookie.slice(-3) + c.body.itemId).sort(), ['-anm2', '-anm3', 'bobm2']);
+});
+
+test('a first message without a clear yes: refused or unsure, never sent again by itself, and the user can', async t => {
+  const { m, all, paths, log } = await start(t, {}, { timeout: 100 });
+  const cases = [['refused', [200, { success: false, error: 'SECRET' }], [400, 'SECRET'], [404, ''], [422, { success: true }]],
+    ['unsure', () => null, req => { req.destroy(); return null; }, [502, ''], [500, { success: false }], [500, { success: true }], [302, { success: true }], [204, ''], [200, '<html>'], [200, 'null'], [200, {}], [200, { success: 'true' }], [200, { success: 0 }]]];
+  for (const [want, ...answers] of cases) for (const answer of answers) {
+    all[ASK] = answer;
+    await assert.rejects(m.start(AN, 'm2', 'Hoi'), code(503, want), String(answer));
+    await sleep(want === 'unsure' ? 120 : 0);
+    assert.deepStrictEqual(paths(), [LIST, '/', ASK]);
+  }
+  assert.deepStrictEqual(log.mock.calls.map(c => c.arguments.join(' ')), [200, 400, 404, 422].map(s => `2dehands asq: geweigerd (${s})`));
+  await m.list(AN);
+  assert.deepStrictEqual(paths(), [LIST], 'it may have arrived, so the list is not the old one');
+  all['/'] = [200, '<html>'];
+  await assert.rejects(m.start(AN, 'm2', 'Hoi'), code(503, 'tweedehands'));
+  assert.deepStrictEqual(paths(), [LIST, '/']);
+  all['/'] = [200, '"xsrfToken":"x"'];
+  all[ASK] = [200, { success: true }];
+  assert.deepStrictEqual(await m.start(AN, 'm2', 'Hoi'), { id: null });
+  assert.deepStrictEqual(paths(), [LIST, '/', ASK, LIST]);
+});
+
+test('a first message with an expired session or during a block: one attempt', async t => {
+  const { make, all, paths, file } = await start(t);
+  const before = fs.readFileSync(file);
+  for (const [answer, count, e, extra] of [[[401, ''], [401, ''], code(409, 'expired'), []], [[403, ''], [401, ''], code(409, 'expired'), [COUNT]], [[403, ''], [200, {}], code(503, 'blocked'), [COUNT]], [[429, ''], [200, {}], code(503, 'blocked'), []]]) {
+    fs.writeFileSync(file, before);
+    all[ASK] = answer;
+    all[COUNT] = count;
+    await assert.rejects(make().start(AN, 'm2', 'Hoi'), e);
+    assert.deepStrictEqual(paths(), [LIST, '/', ASK, ...extra]);
+  }
+});
+
+test('their bot check on any answer: blocked, and a pause without another request', async t => {
+  const { make, all, paths, clock } = await start(t);
+  for (const [i, at] of [LIST, '/', ASK].entries()) for (const status of [200, 202, 403, 405]) {
+    const m = make(), usual = all[at];
+    all[at] = [status, { success: true }, { 'x-amzn-waf-action': status === 405 ? 'captcha' : 'challenge' }];
+    await assert.rejects(m.start(AN, 'm2', 'Hoi'), code(503, 'blocked'));
+    assert.deepStrictEqual(paths(), [LIST, '/', ASK].slice(0, i + 1));
+    all[at] = usual;
+    clock.now += 15 * 60e3 - 1;
+    await assert.rejects(m.list(AN), code(503, 'blocked'));
+    assert.deepStrictEqual([paths(), m.linked(AN)], [[], true]);
+    clock.now += 1;
+    await m.list(AN);
+    paths();
+  }
+});
+
+test('ads and texts that are refused before anything is asked', async t => {
+  const { m, calls } = await start(t);
+  for (const id of [undefined, null, 5, {}, ['m2'], '', 'm', '2', 'x2', 'M2', 'm2 ', 'm2\n', 'm2a', '../m2', 'm' + '1'.repeat(21)]) await assert.rejects(m.start(AN, id, 'Hoi'), code(400, 'message'), String(id));
+  for (const text of [undefined, null, 5, ['Hoi'], '', ' \n ', ' x ', '😀', 'x'.repeat(2001)]) await assert.rejects(m.start(AN, 'm2', text), code(400, 'message'));
+  assert.strictEqual(calls.length, 0);
+  await m.start(AN, 'm2', 'Ok');
+  await m.start(AN, 'a' + '1'.repeat(20), ' ' + '😀'.repeat(2000) + ' ');
 });
 
 test('unlinked or linked again during a request: the old session changes and shows nothing', async t => {

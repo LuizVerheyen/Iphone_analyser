@@ -13,6 +13,7 @@ const button = document.getElementById('messages'), number = button.querySelecto
 export const inbox = { chats: null, problem: '' };
 export const account = () => me?.user.messages; // { linked, here }; undefined: this server has no Berichten
 export const findChat = id => inbox.chats?.find(c => c.id === id);
+export const chatAbout = listingId => inbox.chats?.find(c => String(c.listingId) === String(listingId));
 const tell = () => document.dispatchEvent(new CustomEvent('inbox'));
 const time = c => new Date(c.last?.at ?? NaN).getTime();
 
@@ -28,7 +29,7 @@ export function startInbox() {
   if (account()?.linked) poll();
 }
 button.onclick = () => openPanel();
-async function openPanel(id) {
+export async function openPanel(id) {
   try {
     const panel = await import('./messages.js');
     await (id ? panel.openMessages(id) : panel.toggleMessages());

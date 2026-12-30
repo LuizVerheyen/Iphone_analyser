@@ -43,4 +43,7 @@
 .detail-x { grid-column: 2; display: flex; justify-content: space-between; }
 
 .detail .sheet-foot .btn { flex: 1; padding-inline: var(--s8); } /* both fit at 320px */
+.detail .sheet-foot:has(.detail-message) { flex-wrap: wrap; }
+.detail .detail-message ~ .btn { padding-inline: var(--s4); } /* or they wrap at 320px */
+.detail .sheet-foot .detail-message { flex-basis: 100%; }
 body[data-route="kaart"] .detail-map { display: none; } /* already there */

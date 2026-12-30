@@ -23,7 +23,7 @@ Repo, folder, Windows task and database keep their old names.
 | `public/js/map.js`, `css/map.css`, `js/map-style.js` | map |
 | `public/js/stats.js`, `css/stats.css` | analytics |
 | `public/js/login.js`, `js/steps.js`, `js/account.js`, `js/settings.js`, `css/account.css` | accounts, online only, loaded when needed |
-| `public/js/inbox.js` (polling, number, notifications), `js/messages.js` (the panel, loaded on the first click), `css/messages.css` | Berichten, only with accounts on the own PC: see `docs/BERICHTEN.md` |
+| `public/js/inbox.js` (polling, number, notifications), `js/messages.js` (the panel, loaded on the first click), `css/messages.css`, `js/compose.js` and `css/compose.css` (the first message, loaded on the first click) | Berichten, only with accounts on the own PC: see `docs/BERICHTEN.md` |
 
 
 ## API
@@ -124,7 +124,7 @@ Bids show "Bied max" instead of profit. Hover: raise 2px, photo scale 1.03, quic
 
 Detail panel: right side, 440px, from 1024px; bottom sheet below that (drag handle, swipe down to close, half and full height). Contents, in this order: photo and original title,
 one result line ("Winst +€ 131 · marge 41%", "Bied max € X"; visible at half height on a phone), risks with explanation, the calculation as a sum (verkoop - reparatie per part - vraagprijs = winst) with margin,
-buy/bid max and the sample size behind the resale value, description, travel per home, price history (step line from 2 points on; with 1 point "Nog geen prijswijziging gezien"), first seen / last seen, buttons "Open advertentie" and "Toon op kaart".
+buy/bid max and the sample size behind the resale value, description, travel per home, price history (step line from 2 points on; with 1 point "Nog geen prijswijziging gezien"), first seen / last seen, buttons "Stuur bericht" (with an account; "Open gesprek" when there is a chat), "Open advertentie" and "Toon op kaart".
 Focus moves in and returns; `Esc` closes. "Toon op kaart" (here and on the card) links to `#/kaart?ad=ID` from 1024px and to `?toon=ID` below that, where the sheet would cover the map: `mapHref(id)`.
 
 Margin = profit / (asking price + repair cost). Only when profit is not null.
@@ -249,7 +249,7 @@ All of them jump to the end state with reduced motion, in a hidden tab or withou
 
 `mode` (`null`, `'local'`, `'online'`, `'out'`) and `me` are live bindings. `api(path, { method, body, timeout })` = fetch for `/app/*`; a 401 while online signs out. `send(path, options)` -> `{ error, home }`, `error` empty when it worked. `call(path, options)` -> `{ code, answer }`, for routes that do not answer with `me`.
 `saveSettings(patch)` sends all settings; use what comes back in `me`, the server can raise `alertMinProfit`. `booted()` ends the loading screen, `logo` is a copy of its SVG.
-`errorText(code)`, `homesEditor()`, `telegramSetup()` and `linkSetup()` (2dehands) are shared by the start-up steps and the account sheet.
+`errorText(code)`, `homesEditor()`, `templatesEditor()` (account sheet only), `telegramSetup()` and `linkSetup()` (2dehands) are shared by the start-up steps and the account sheet.
 
 ### Classes and variables
 

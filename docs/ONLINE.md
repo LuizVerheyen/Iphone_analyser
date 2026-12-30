@@ -151,7 +151,7 @@ Asked by the user. **Where this differs from the text above, this wins.** New fi
 ## What a user can set
 
 - `me` = `{ mode: "online", user: { email, settings, telegram } }`. `cities` disappears.
-- `settings` = `{ name, onboarded, homes: [{ name, street, postcode, country }], minProfit, alertMinProfit }`; default `{ name: "", onboarded: false, homes: [], minProfit: 60, alertMinProfit: 100 }`.
+- `settings` = `{ name, onboarded, homes: [{ name, street, postcode, country }], minProfit, alertMinProfit, templates: [{ name, text }] }` (`templates`: see `docs/BERICHTEN.md`, three examples by default); other defaults `{ name: "", onboarded: false, homes: [], minProfit: 60, alertMinProfit: 100 }`.
   The server keeps `lat`, `lon` and `exact` with each home; the browser gets `exact` but never coordinates.
 - On the version for the own PC, `user` also has `messages: { linked, here }`: the 2dehands inbox, see `docs/BERICHTEN.md` (`online/messages.js`).
 - `telegram` = `{ state: "off" }`, `{ state: "waiting", bot, link }` or `{ state: "on", bot }`. The bot token and chat id never go to the browser.

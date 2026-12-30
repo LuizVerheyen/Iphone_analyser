@@ -1,12 +1,12 @@
-// The account sheet: name, places, profit limits, Telegram, 2dehands and logging out. Online only, loaded on the first click.
+// The account sheet: name, places, profit limits, message templates, Telegram, 2dehands and logging out. Online only, loaded on the first click.
 import { esc, eur } from './format.js';
 import { busy, createSheet, icon, node, setText, stylesheet, toast } from './ui.js';
 import { me, saveSettings, send } from './session.js';
 import { reload } from './state.js';
-import { errorText, homesEditor, linkSetup, telegramSetup } from './settings.js';
+import { errorText, homesEditor, linkSetup, telegramSetup, templatesEditor } from './settings.js';
 import { account, place, PLACES, setLinked, setPlace } from './inbox.js';
 
-let sheet, form, homes, error, telegram, messages, shownLinked;
+let sheet, form, homes, templates, error, telegram, messages, shownLinked;
 
 export async function openAccount(from, { onLogout }) {
   await stylesheet('/css/account.css');
@@ -28,7 +28,8 @@ function build(onLogout) {
   sheet.body.innerHTML = `<p class="muted account-email"></p>
     <form id="accountForm" novalidate>${field('name', 'Naam', 'maxlength="40" autocomplete="given-name"')}
       <section><h3>Vertrekplaatsen</h3></section>
-      ${field('minProfit', 'Minimumwinst (€)', AMOUNT)}${field('alertMinProfit', 'Melding vanaf (€ winst)', AMOUNT)}</form>
+      ${field('minProfit', 'Minimumwinst (€)', AMOUNT)}${field('alertMinProfit', 'Melding vanaf (€ winst)', AMOUNT)}
+      <section><h3>Sjablonen</h3></section></form>
     <section class="account-telegram"></section>
     <section class="account-telegram" hidden><h3 tabindex="-1">Berichten</h3><div></div>
       <label class="field"><span class="field-label">Plaats van meldingen</span><span class="field-box"><select aria-describedby="placeHint">${PLACES.map(([v, label]) => `<option value="${v}" ${v === place ? 'selected' : ''}>${label}</option>`).join('')}</select>${icon('chevron-down', 'i--sm field-caret')}</span></label>
@@ -37,7 +38,8 @@ function build(onLogout) {
     <button class="btn btn--primary" form="accountForm">${icon('refresh', 'i--sm')}Opslaan</button><button type="button" class="btn" data-logout>${icon('refresh', 'i--sm')}Uitloggen</button>`;
   form = sheet.body.querySelector('form');
   homes = homesEditor();
-  form.querySelector('section').append(homes.el);
+  templates = templatesEditor();
+  form.querySelectorAll('section').forEach((section, i) => section.append([homes, templates][i].el));
   error = sheet.foot.querySelector('.auth-error');
   [telegram, messages] = sheet.body.querySelectorAll('.account-telegram');
   messages.querySelector('select').onchange = e => setPlace(e.target.value);
@@ -61,6 +63,7 @@ function fill() {
   for (const key of ['name', 'minProfit', 'alertMinProfit']) form.elements[key].value = settings[key];
   form.elements.alertMinProfit.min = settings.minProfit;
   homes.set(settings.homes);
+  templates.set(settings.templates);
   fail('');
 }
 function fail(text, input) {
@@ -80,7 +83,9 @@ async function submit() {
     amounts[key] = n;
   }
   if (amounts.alertMinProfit < amounts.minProfit) return fail('Dit kan niet lager zijn dan je minimumwinst.', form.elements.alertMinProfit);
-  const answer = await saveSettings({ name: form.elements.name.value.trim(), homes: list, ...amounts });
+  const texts = templates.read();
+  if (!texts) return;
+  const answer = await saveSettings({ name: form.elements.name.value.trim(), homes: list, ...amounts, templates: texts });
   if (homes.refused(answer)) return;
   if (answer.error) return fail(errorText(answer.error));
   fill();

@@ -1,11 +1,12 @@
 // Detail panel of one ad. Works from every view: openDetail(id, { from }) and closeDetail().
 import { data, isLive, selectors, subscribe } from './state.js';
-import { api } from './session.js';
-import { esc, httpsUrl, photoImg, eur, eurSigned, pct, plural, isoDay, dayLabel, ago, PART, modelName, storage, askingPrice, margin } from './format.js';
-import { createSheet, emptyState, icon, mapHref, photoFallback, skeleton, wide } from './ui.js';
+import { api, me } from './session.js';
+import { esc, httpsUrl, photoImg, eur, eurSigned, pct, plural, isBid, isoDay, dayLabel, ago, PART, modelName, storage, askingPrice, margin } from './format.js';
+import { createSheet, emptyState, icon, mapHref, photoFallback, setText, skeleton, toast, wide } from './ui.js';
+import { chatAbout, openPanel } from './inbox.js';
 
 // Shared with the card.
-export const isBid = l => l.priceType === 'MIN_BID' || l.priceType === 'FAST_BID';
+export { isBid };
 // 0 = the minimum profit does not fit at any price, null = could not be calculated.
 export const maxLabel = l => l.goodBuy === 0 ? 'geen ruimte' : eur(l.goodBuy);
 export const risks = ({ damage: d, suspicious }) => [
@@ -46,8 +47,12 @@ function build() {
   hosts = Object.fromEntries([...sheet.body.children, sheet.foot].map((el, i) => [SECTIONS[i], el]));
   photoFallback(sheet.body);
   sheet.body.addEventListener('click', e => { if (e.target.closest('[data-history]')) { historyKey = null; render(); } });
-  // On the map this link disappears, so the focus moves on before it does.
-  sheet.foot.addEventListener('click', e => { if (e.target.closest('.detail-map')) sheet.el.querySelector('.sheet-panel').focus({ preventScroll: true }); });
+  sheet.foot.addEventListener('click', e => {
+    // On the map this link disappears, so the focus moves on before it does.
+    if (e.target.closest('.detail-map')) sheet.el.querySelector('.sheet-panel').focus({ preventScroll: true });
+    const from = e.target.closest('.detail-message');
+    if (from) message(current, from);
+  });
   // The sheet gives the focus back to what opened it first. Another ad may have been opened since, or that card is gone.
   sheet.el.addEventListener('close', () => {
     const now = document.activeElement;
@@ -59,7 +64,15 @@ function build() {
     }
   });
   subscribe(type => { if (type === 'data' && sheet.isOpen) render(); });
+  document.addEventListener('inbox', () => { if (sheet.isOpen) render(); }); // there may be a chat about this ad now
   wide.addEventListener('change', () => { if (sheet.isOpen) render(); }); // photo size and map link
+}
+
+// One first message per ad: with a chat about it, the button opens that chat.
+async function message(id, from) {
+  const chat = chatAbout(id);
+  if (chat) return openPanel(chat.id);
+  try { await (await import('./compose.js')).openCompose(id, from); } catch (e) { console.error(e); toast('Je bericht laadt niet. Probeer het opnieuw.'); }
 }
 
 // Section by section, so an update keeps the scroll position, the focus and the photo.
@@ -92,8 +105,11 @@ function render() {
     <p class="detail-hint">Een schatting op basis van de afstand in vogelvlucht.</p>`);
   const day = iso => dayLabel(isoDay(new Date(iso)));
   paint('seen', `<h3>Gezien</h3><dl class="detail-rows num">${row('Eerst gezien', day(l.firstSeen))}${row('Laatst gezien', ago(l.lastSeen))}</dl>`);
-  paint('foot', (url ? `<a class="btn btn--primary" href="${esc(url)}" target="_blank" rel="noopener">Open advertentie${icon('external', 'i--sm')}</a>` : '')
+  const account = !!me?.user;
+  paint('foot', (account ? `<button type="button" class="btn btn--primary detail-message">${icon('chat', 'i--sm')}<span></span></button>` : '')
+    + (url ? `<a class="btn${account ? '' : ' btn--primary'}" href="${esc(url)}" target="_blank" rel="noopener">Open advertentie${icon('external', 'i--sm')}</a>` : '')
     + (l.lat && l.lon ? `<a class="btn detail-map" href="${mapHref(l.id)}">${icon('map', 'i--sm')}Toon op kaart</a>` : ''));
+  if (account) setText(hosts.foot.querySelector('.detail-message span'), chatAbout(l.id) ? 'Open gesprek' : 'Stuur bericht'); // apart: the button stays, and with it the focus
   loadHistory(l);
 }
 

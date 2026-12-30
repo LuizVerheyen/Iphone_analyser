@@ -6,6 +6,7 @@ const http = require('http');
 const zlib = require('zlib');
 const { online, config, hasHouseNumber, here } = require('./online');
 const { snapshot } = require('./online/snapshot');
+const { DEFAULTS } = require('./online/accounts');
 const L = require('./lib');
 
 const KEY = 'test-sync-key-of-at-least-32-characters';
@@ -33,7 +34,7 @@ function pocketbase() {
   return pb;
 }
 const HOME = { name: 'Thuis', street: 'Veldstraat', postcode: '9000', country: 'BE' };
-const SETTINGS = { name: 'An', onboarded: true, homes: [], minProfit: 60, alertMinProfit: 100 };
+const SETTINGS = { name: 'An', onboarded: true, homes: [], minProfit: 60, alertMinProfit: 100, templates: [{ name: 'Kort', text: 'Dag, is de {model} er nog?' }] };
 
 // Two users, an and bob; the session token is `<id>.x.y`. Every request gets the right Host, Origin and Content-Type unless told otherwise.
 async function start(t, { publicUrl, ...deps } = {}) {
@@ -263,6 +264,31 @@ test('settings: what is refused', async t => {
   assert.deepStrictEqual([saw.finds, users.an.settings], [[], SETTINGS]);
 });
 
+test('settings: message templates', async t => {
+  const { ask, users, saw } = await start(t);
+  const put = templates => ask('PUT', '/app/settings', { as: 'an', body: { ...SETTINGS, templates } }); // undefined is left out of the JSON
+  const one = { name: 'Bod', text: 'Hallo' }, list = (n, more) => Array.from({ length: n }, () => ({ ...one, ...more }));
+  // 5 x 500 euro signs are 7500 bytes: too much to store, yet a form that is small enough to be read.
+  for (const bad of [null, {}, 'x', [null], ['x'], [{ name: 'Bod' }], [{ text: 'Hallo' }], list(6), list(1, { name: ' ' }), list(1, { name: 'x'.repeat(31) }), list(1, { name: 5 }),
+    list(1, { text: ' \r\n ' }), list(1, { text: 'x'.repeat(501) }), list(1, { text: 5 }), list(5, { text: '€'.repeat(500) })]) {
+    assert.deepStrictEqual(await code(put(bad)), [400, 'settings'], JSON.stringify(bad).slice(0, 80));
+  }
+  assert.deepStrictEqual(users.an.settings, SETTINGS);
+
+  const saved = await put([{ name: '  Bod   doen ', text: ' Dag,\r\n\r\nis  {prijs} oké?\n ', extra: 1 }, { name: '😀'.repeat(30), text: '😀'.repeat(500) }]);
+  const clean = [{ name: 'Bod doen', text: 'Dag,\n\nis  {prijs} oké?' }, { name: '😀'.repeat(30), text: '😀'.repeat(500) }];
+  assert.deepStrictEqual([saved.status, saved.json.user.settings.templates, users.an.settings.templates], [200, clean, clean]);
+  assert.deepStrictEqual((await ask('GET', '/app/me', { as: 'an' })).json.user.settings.templates, clean);
+  const old = await put(undefined); // an older open tab
+  assert.deepStrictEqual([old.status, old.json.user.settings.templates, users.an.settings.templates], [200, clean, clean]);
+  assert.strictEqual((await put(list(5))).status, 200);
+  for (const templates of [[], undefined]) assert.deepStrictEqual((await put(templates)).json.user.settings.templates, []);
+  assert.deepStrictEqual(saw.finds, []);
+
+  const examples = await put(DEFAULTS.templates); // what the page sends back for someone who never changed them
+  assert.deepStrictEqual(examples.json.user.settings.templates, DEFAULTS.templates);
+});
+
 test('settings: no alerts below the minimum profit, those ads are no deals', async t => {
   const { ask } = await start(t);
   const { json } = await ask('PUT', '/app/settings', { as: 'an', body: { ...SETTINGS, minProfit: 200, alertMinProfit: 100 } });
@@ -327,9 +353,9 @@ function inbox(more) {
   const note = name => async (user, ...rest) => { saw.push([name, user.id, ...rest.filter(r => typeof r !== 'function')]); return name; };
   return { saw, linked: user => linked.has(user.id), state: user => ({ state: linked.has(user.id) ? 'linked' : 'off' }), unlink: user => { linked.delete(user.id); },
     link: async (user, exists) => { saw.push(['link', user.id, await exists()]); return { state: 'waiting' }; },
-    list: note('list'), chat: note('chat'), markRead: note('markRead'), send: note('send'), ...more };
+    list: note('list'), chat: note('chat'), markRead: note('markRead'), send: note('send'), start: note('start'), ...more };
 }
-const MESSAGES = [['POST', '/app/messages/link'], ['GET', '/app/messages/link'], ['DELETE', '/app/messages/link'], ['GET', '/app/messages'], ['GET', '/app/messages/chat?id=a'], ['POST', '/app/messages/read'], ['POST', '/app/messages/send']];
+const MESSAGES = [['POST', '/app/messages/link'], ['GET', '/app/messages/link'], ['DELETE', '/app/messages/link'], ['GET', '/app/messages'], ['GET', '/app/messages/chat?id=a'], ['POST', '/app/messages/read'], ['POST', '/app/messages/send'], ['POST', '/app/messages/start']];
 
 test('without messages the inbox does not exist', async t => {
   const { ask } = await start(t);
@@ -377,6 +403,8 @@ test('the inbox: every route needs a session, our Origin and JSON, and works for
     assert.deepStrictEqual([r.status, r.text], [204, '']);
   }
   assert.deepStrictEqual(messages.saw, [['link', 'bob', true], ['list', 'an'], ['chat', 'an', 'a:b'], ['markRead', 'an', 'a:b'], ['send', 'an', 'a:b', 'Hoi']]);
+  const first = await ask('POST', '/app/messages/start', { as: 'bob', body: { listingId: 'm1', text: 'Hoi' } });
+  assert.deepStrictEqual([first.status, first.json, messages.saw.at(-1)], [200, 'start', ['start', 'bob', 'm1', 'Hoi']]);
 });
 
 test('messages: 10 per minute per user; a refused text does not count, an unsure one does', async t => {
@@ -390,6 +418,18 @@ test('messages: 10 per minute per user; a refused text does not count, an unsure
   assert.deepStrictEqual(await send('ok', 'bob'), [204, undefined]);
   t.mock.timers.tick(60e3);
   assert.deepStrictEqual(await send('ok'), [204, undefined]);
+});
+
+test('messages: a first message counts for the same 10, unless its text is refused or there is a chat already', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { ask } = await start(t, { messages: inbox({ start: async (user, id, text) => { if (text !== 'ok') throw fail({ message: 400, exists: 409 }[text] ?? 503, text); return { id: null }; } }) });
+  const first = (text, as = 'an') => code(ask('POST', '/app/messages/start', { as, body: { listingId: 'm1', text } }));
+  for (let i = 0; i < 6; i++) assert.deepStrictEqual([await first('message'), await first('exists')], [[400, 'message'], [409, 'exists']]);
+  assert.strictEqual((await ask('POST', '/app/messages/send', { as: 'an', body: { id: 'a', text: 'ok' } })).status, 204);
+  for (let i = 0; i < 9; i++) assert.deepStrictEqual(await first(['ok', 'unsure', 'refused'][i % 3]), [[200, undefined], [503, 'unsure'], [503, 'refused']][i % 3]);
+  assert.deepStrictEqual(await first('ok'), [429, 'throttle']);
+  assert.strictEqual((await ask('POST', '/app/messages/send', { as: 'an', body: { id: 'a', text: 'ok' } })).status, 429);
+  assert.deepStrictEqual(await first('ok', 'bob'), [200, undefined]);
 });
 
 test('sync, then data and history: the numbers of evaluate() with the settings of this user', async t => {
@@ -443,7 +483,7 @@ test('sync: afterwards every connected user is evaluated with the own settings, 
   assert.strictEqual((await send(pack(sync()))).status, 204);
   while (!saw.telegram.length) await new Promise(r => setTimeout(r, 5));
   const [an, bob] = saw.telegram[0];
-  assert.deepStrictEqual([an.user, an.lastScrape, bob.user], [{ id: 'an', settings: users.an.settings }, NOW, { id: 'bob', settings: { name: '', onboarded: false, homes: [], minProfit: 60, alertMinProfit: 100 } }]);
+  assert.deepStrictEqual([an.user, an.lastScrape, bob.user], [{ id: 'an', settings: users.an.settings }, NOW, { id: 'bob', settings: DEFAULTS }]);
   const cfg = { homes: { Thuis: { lat: 50.8467, lon: 4.3525 } }, minProfit: 10, sellFactor: L.CONFIG.sellFactor };
   assert.deepStrictEqual(JSON.parse(JSON.stringify(an.listings())), L.evaluate(sync().listings, sync().parts, cfg));
   assert.strictEqual(bob.listings()[0].goodBuy, an.listings()[0].goodBuy - 50);

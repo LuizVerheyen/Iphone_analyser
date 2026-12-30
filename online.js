@@ -75,7 +75,7 @@ function hasHouseNumber(street) {
 }
 
 // Known fields only, or 400. Lengths count characters, not UTF-16 units.
-function checkSettings({ name, onboarded, homes, minProfit, alertMinProfit }) {
+function checkSettings({ name, onboarded, homes, minProfit, alertMinProfit, templates }) {
   const need = (ok, code = 'settings', more) => { if (!ok) throw fail(400, code, more); };
   const text = (v, min, max) => {
     need(typeof v === 'string');
@@ -95,7 +95,17 @@ function checkSettings({ name, onboarded, homes, minProfit, alertMinProfit }) {
     return home;
   });
   need(new Set(clean.map(h => h.name)).size === clean.length);
-  return { name: text(name, 0, 40), onboarded, homes: clean, minProfit,
+  if (templates !== undefined) { // left out by an older open tab: the route keeps the stored ones
+    need(Array.isArray(templates) && templates.length <= 5);
+    templates = templates.map(t => {
+      need(t !== null && typeof t === 'object' && typeof t.text === 'string');
+      const lines = t.text.replace(/\r\n/g, '\n').trim(); // not text(): the line breaks stay
+      need(lines && [...lines].length <= 500);
+      return { name: text(t.name, 1, 30), text: lines };
+    });
+    need(Buffer.byteLength(JSON.stringify(templates)) <= 6000); // the settings field in PocketBase holds 10000, homes included
+  }
+  return { name: text(name, 0, 40), onboarded, homes: clean, minProfit, templates,
     alertMinProfit: Math.max(minProfit, alertMinProfit) }; // below minProfit an ad is no deal, so there is nothing to report
 }
 
@@ -137,8 +147,8 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, mess
 
   // What the browser may know of a user: picked by name, so coordinates, keys and tokens cannot slip through.
   async function me(req, user, connection) {
-    const { name, onboarded, homes, minProfit, alertMinProfit } = user.settings;
-    const settings = { name, onboarded, homes: homes.map(({ name, street, postcode, country, exact }) => ({ name, street, postcode, country, exact })), minProfit, alertMinProfit };
+    const { name, onboarded, homes, minProfit, alertMinProfit, templates } = user.settings;
+    const settings = { name, onboarded, homes: homes.map(({ name, street, postcode, country, exact }) => ({ name, street, postcode, country, exact })), minProfit, alertMinProfit, templates };
     const { state, bot, link } = connection ?? await telegram.status(user);
     return { mode: 'online', user: { email: user.email, settings, telegram: { state, bot, link }, messages: messages && { linked: messages.linked(user), here: here(req) } } };
   }
@@ -246,6 +256,7 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, mess
       const user = await member(req), settings = checkSettings(await readForm(req));
       const { found, suggestions } = await locate(settings.homes, user);
       settings.homes = found;
+      settings.templates ??= user.settings.templates;
       const answer = await me(req, await accounts.saveSettings(user, settings));
       answer.user.settings.homes.forEach((h, i) => { h.suggestions = suggestions[i]; }); // only in this answer, never saved
       return web.json(req, res, answer);
@@ -306,6 +317,10 @@ function online({ publicUrl, syncKey, accounts, snapshot, places, telegram, mess
       const user = await member(req), { id, text } = await readForm(req), undo = sends(user.id);
       await messages.send(user, id, text).catch(e => { if (e.code === 'message') undo(); throw e; });
       res.writeHead(204).end();
+    },
+    'POST /app/messages/start': async (req, res) => {
+      const user = await member(req), { listingId, text } = await readForm(req), undo = sends(user.id);
+      return web.json(req, res, await messages.start(user, listingId, text).catch(e => { if (e.code === 'message' || e.code === 'exists') undo(); throw e; }));
     },
   });
 

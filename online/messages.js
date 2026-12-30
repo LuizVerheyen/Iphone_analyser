@@ -57,14 +57,14 @@ function messages({ file, base = 'https://www.2dehands.be', login = edge(), now 
   const free = id => { if (paused.get(id) > now()) throw fail(503, 'blocked'); paused.delete(id); };
   const pause = id => { paused.set(id, now() + PAUSE); return fail(503, 'blocked'); };
 
-  // -> { status, text }. status 0: no answer. text null: cut off halfway. Never throws: an error of fetch can quote a cookie.
+  // -> { status, text, bot }. status 0: no answer. text null: cut off halfway. bot: their bot check instead of an answer. Never throws: an error of fetch can quote a cookie.
   async function request(cookie, path, { body, headers } = {}) {
     try {
       const res = await fetch(base + path, {
         method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(timeout),
         headers: { Cookie: cookie, Origin: base, Referer: base + '/', 'X-Requested-With': 'XMLHttpRequest', 'User-Agent': UA, Accept: 'application/json', ...body && { 'Content-Type': 'application/json' }, ...headers },
       });
-      return { status: res.status, text: await res.text().catch(() => null) };
+      return { status: res.status, text: await res.text().catch(() => null), bot: res.headers.has('x-amzn-waf-action') };
     } catch { return { status: 0, text: null }; }
   }
 
@@ -73,7 +73,7 @@ function messages({ file, base = 'https://www.2dehands.be', login = edge(), now 
     free(user.id);
     if (!current(user, session)) throw fail(409, 'unlinked'); // meanwhile
     const res = await request(session.cookie, path, options);
-    if (res.status === 429) throw pause(user.id);
+    if (res.status === 429 || res.bot) throw pause(user.id);
     let expired = res.status === 401;
     if (res.status === 403) {
       session.probe ??= request(session.cookie, COUNT).finally(() => { session.probe = null; });
@@ -167,6 +167,31 @@ function messages({ file, base = 'https://www.2dehands.be', login = edge(), now 
     if (!sure) throw fail(503, 'unsure');
   }
 
+  // The first message to the seller of an ad: sent once, like send(), and never when there is a chat about this ad.
+  async function start(user, listingId, text) {
+    text = typeof text === 'string' ? text.trim() : '';
+    const length = [...text].length;
+    if (typeof listingId !== 'string' || !/^[am]\d{1,20}$/.test(listingId) || length < 2 || length > 2000) throw fail(400, 'message');
+    const session = mine(user), started = session.started ??= new Set();
+    const find = async () => { session.kept.delete('list'); return (await list(user)).chats.find(c => c.listingId === listingId); };
+    if (started.has(listingId)) throw fail(409, 'exists');
+    started.add(listingId); // before any await, or a double click sends two. After a yes it stays: the chat can be late in the list
+    try {
+      if (await find()) throw fail(409, 'exists');
+      const { status, text: answer } = await write(user, session, '/v/api/asq', { itemId: listingId, message: text });
+      session.kept.delete('list');
+      const ok = status >= 200 && status < 300;
+      let success;
+      try { success = JSON.parse(answer)?.success; } catch { /* a web page */ }
+      if ((status >= 400 && status < 500) || (ok && success === false)) {
+        console.error(`2dehands asq: geweigerd (${status})`);
+        throw fail(503, 'refused');
+      }
+      if (!ok || success !== true) throw fail(503, 'unsure');
+    } catch (e) { started.delete(listingId); throw e; }
+    return { id: (await find().catch(() => null))?.id ?? null }; // it was sent, so nothing here is an error
+  }
+
   // ---- Linking: one login window at a time on this PC.
   let linking = null;         // { id, stop: AbortController, started: promise, timer }
   const ended = new Map();    // user id -> how the last window ended without a login
@@ -221,7 +246,7 @@ function messages({ file, base = 'https://www.2dehands.be', login = edge(), now 
     save();
   }
 
-  return { linked: user => sessions.has(user.id), link, state, unlink, list, chat, markRead, send };
+  return { linked: user => sessions.has(user.id), link, state, unlink, list, chat, markRead, send, start };
 }
 
 // ---- The login window: Edge with an empty profile that is deleted afterwards, read through its DevTools port.

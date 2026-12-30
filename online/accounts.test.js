@@ -13,7 +13,7 @@ const { pocketbase, listen, sleep, skip } = require('./testing');
 const PASSWORD = 'lang genoeg 1', INVITE = 'kom-binnen';
 const code = (status, code) => e => e.status === status && e.code === code;
 const json = (status, body) => new Response(JSON.stringify(body), { status });
-const DEFAULTS = { name: '', onboarded: false, homes: [], minProfit: 60, alertMinProfit: 100 };
+const DEFAULTS = { name: '', onboarded: false, homes: [], minProfit: 60, alertMinProfit: 100, templates: require('./accounts').DEFAULTS.templates };
 const record = { id: 'u1', email: 'a@example.test', settings: DEFAULTS };
 
 // answers: { 'part of the path': (body, token) => Response }. The superuser login works unless it is overruled.
@@ -253,10 +253,10 @@ test('against the real PocketBase', { skip, timeout: 120e3 }, async t => {
     await assert.rejects(acc.login({ ...A, password: 'fout fout fout' }), code(401, 'login'));
     await assert.rejects(acc.login({ email: 'niemand@example.test', password: PASSWORD }), code(401, 'login'));
     assert.deepStrictEqual(await acc.me(a.token), a.user);
-    const wanted = { name: 'Alex', onboarded: true, homes: [{ name: 'Thuis', street: 'Teststraat', postcode: '9000', country: 'BE', lat: 51.05, lon: 3.72, exact: true }], minProfit: 90, alertMinProfit: 120 };
+    const wanted = { name: 'Alex', onboarded: true, homes: [{ name: 'Thuis', street: 'Teststraat', postcode: '9000', country: 'BE', lat: 51.05, lon: 3.72, exact: true }], minProfit: 90, alertMinProfit: 120, templates: [] };
     assert.deepStrictEqual((await acc.saveSettings(a.user, wanted)).settings, wanted);
     assert.deepStrictEqual((await acc.me(a.token)).settings, wanted);
-    assert.deepStrictEqual((await acc.me(b.token)).settings, DEFAULTS);
+    assert.deepStrictEqual((await acc.me(b.token)).settings, DEFAULTS, 'the examples for who never saved any');
     assert.deepStrictEqual(Object.keys(await acc.me(a.token)), ['id', 'email', 'settings'], 'no key in me');
     const { exp } = JSON.parse(Buffer.from(a.token.split('.')[1], 'base64url'));
     assert.ok(Math.abs(exp - Date.now() / 1000 - 30 * 86400) < 60);

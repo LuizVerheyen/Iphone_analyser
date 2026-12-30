@@ -1,4 +1,4 @@
-// The parts that the start-up steps, the account sheet and the panel Berichten share: the places editor, the Telegram instructions and linking 2dehands.
+// The parts that the start-up steps, the account sheet and the panel Berichten share: the places editor, the templates editor, the Telegram instructions and linking 2dehands.
 import { esc, eur, httpsUrl } from './format.js';
 import { busy, icon, node, setText } from './ui.js';
 import { me, send } from './session.js';
@@ -19,9 +19,28 @@ export const ERRORS = {
 };
 export const errorText = code => code && (ERRORS[code] ?? ERRORS.other);
 
-const MAX_HOMES = 5;
+const MAX_HOMES = 5, MAX_TEMPLATES = 5;
 const COUNTRIES = [['BE', 'België', /^[1-9]\d{3}$/, '9000'], ['NL', 'Nederland', /^[1-9]\d{3} ?[A-Z]{2}$/, '1234 AB'], ['LU', 'Luxemburg', /^(L-?)?\d{4}$/, '1234'], ['FR', 'Frankrijk', /^\d{5}$/, '75001'], ['DE', 'Duitsland', /^\d{5}$/, '10115']];
 let uid = 0;
+
+// The rows of both editors.
+const input = (row, key) => row.querySelector(`[data-key="${key}"]`);
+function clear(list) {
+  for (const i of list.querySelectorAll('[aria-invalid]')) i.removeAttribute('aria-invalid');
+  for (const p of list.querySelectorAll('.place-error')) setText(p, '');
+}
+function fail(row, key, text) {
+  setText(row.querySelector('.place-error'), text);
+  input(row, key).setAttribute('aria-invalid', 'true');
+  input(row, key).focus();
+  return null;
+}
+function removeRow(row, count, add) {
+  const next = row.nextElementSibling ?? row.previousElementSibling;
+  row.remove();
+  count();
+  (next?.querySelector('[data-remove]') ?? add).focus();
+}
 
 // -> { el, set(homes), read(), refused(answer) }. read() gives the list, or null after it has shown what is wrong.
 export function homesEditor() {
@@ -30,7 +49,6 @@ export function homesEditor() {
     <p class="auth-small">We zoeken je straat op via Photon (OpenStreetMap). Je naam en e-mailadres sturen we niet mee. De beheerder kan je vertrekplaatsen zien. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></p></div>`);
   const list = el.firstElementChild, add = el.querySelector('[data-add]');
   let sent = []; // the row of each home in the last read(): empty rows are left out, so the numbers can differ
-  const input = (row, key) => row.querySelector(`[data-key="${key}"]`);
 
   function addRow({ name = '', street = '', postcode = '', country = 'BE', exact, suggestions = [] } = {}) {
     const n = ++uid;
@@ -53,16 +71,6 @@ export function homesEditor() {
     add.hidden = list.children.length >= MAX_HOMES;
     setText(add.lastElementChild, list.children.length ? 'Nog een plaats toevoegen' : 'Plaats toevoegen');
   }
-  function clear() {
-    for (const i of list.querySelectorAll('[aria-invalid]')) i.removeAttribute('aria-invalid');
-    for (const p of list.querySelectorAll('.place-error')) setText(p, '');
-  }
-  function fail(row, key, text) {
-    setText(row.querySelector('.place-error'), text);
-    input(row, key).setAttribute('aria-invalid', 'true');
-    input(row, key).focus();
-    return null;
-  }
   add.onclick = () => input(addRow(), 'name').focus();
   list.onclick = e => {
     const pick = e.target.closest('[data-street]');
@@ -71,11 +79,7 @@ export function homesEditor() {
       return el.closest('form').requestSubmit(); // saves it, which looks the street up again
     }
     const row = e.target.closest('[data-remove]')?.closest('.place');
-    if (!row) return;
-    const next = row.nextElementSibling ?? row.previousElementSibling;
-    row.remove();
-    count();
-    (next?.querySelector('[data-remove]') ?? add).focus();
+    if (row) removeRow(row, count, add);
   };
   list.addEventListener('input', e => { // both were about the old address
     const row = e.target.closest('.place');
@@ -87,7 +91,7 @@ export function homesEditor() {
     el,
     set(homes) { list.replaceChildren(); homes.forEach(addRow); count(); },
     read() {
-      clear();
+      clear(list);
       const homes = [], rows = [];
       for (const row of list.children) {
         const [name, street, postcode, country] = ['name', 'street', 'postcode', 'country'].map(key => input(row, key).value.trim().replace(/\s+/g, ' '));
@@ -110,6 +114,51 @@ export function homesEditor() {
       if (!row) return false;
       fail(row, 'street', ERRORS[error]);
       return true;
+    },
+  };
+}
+
+// Texts for a first message to a seller. -> { el, set(templates), read() }. read() gives the list, or null after it has shown what is wrong.
+export function templatesEditor() {
+  const el = node(`<div class="places"><div class="places-list"></div>
+    <button type="button" class="btn" data-add>${icon('plus', 'i--sm')}<span>Sjabloon toevoegen</span></button>
+    <p class="auth-small">{model} en {prijs} vullen we in met de gegevens van de advertentie.</p></div>`);
+  const list = el.firstElementChild, add = el.querySelector('[data-add]');
+  const count = () => { add.hidden = list.children.length >= MAX_TEMPLATES; };
+
+  function addRow({ name = '', text = '' } = {}) {
+    const n = ++uid;
+    const row = node(`<div class="place" role="group" aria-label="Sjabloon">
+      <div class="place-top"><div class="field"><label class="field-label" for="template${n}">Naam</label><div class="field-box"><input id="template${n}" data-key="name" value="${esc(name)}" maxlength="30" autocomplete="off" aria-describedby="error${n}"></div></div>
+        <button type="button" class="btn btn--ghost btn--icon" data-remove aria-label="Sjabloon verwijderen">${icon('close')}</button></div>
+      <div class="field"><label class="field-label" for="text${n}">Bericht</label><div class="field-box"><textarea id="text${n}" data-key="text" rows="4" maxlength="500" aria-describedby="error${n}"></textarea></div></div>
+      <p class="place-error bad" id="error${n}" role="alert"></p></div>`);
+    input(row, 'text').value = text;
+    list.append(row);
+    count();
+    return row;
+  }
+  add.onclick = () => input(addRow(), 'name').focus();
+  list.onclick = e => {
+    const row = e.target.closest('[data-remove]')?.closest('.place');
+    if (row) removeRow(row, count, add);
+  };
+  list.oninput = () => clear(list); // another field can stop the next save before read() comes here again
+
+  return {
+    el,
+    set(templates) { list.replaceChildren(); templates.forEach(addRow); count(); },
+    read() {
+      clear(list);
+      const templates = [];
+      for (const row of list.children) {
+        const name = input(row, 'name').value.trim().replace(/\s+/g, ' '), text = input(row, 'text').value.trim(); // the line breaks stay
+        if (!name && !text) continue; // an empty row is no template
+        if (!name) return fail(row, 'name', 'Geef dit sjabloon een naam.');
+        if (!text) return fail(row, 'text', 'Vul een bericht in.');
+        templates.push({ name, text });
+      }
+      return templates;
     },
   };
 }

@@ -39,9 +39,16 @@ export function dayLabel(day) {
 export const PART = { screen: 'Scherm', battery: 'Batterij', backglass: 'Achterglas', port: 'Laadpoort', camera: 'Camera' };
 export const modelName = l => l.model ? l.modelLabel : 'Model onbekend';
 export const storage = l => !l.storage ? '' : l.storage >= 1024 ? '1 TB' : `${l.storage} GB`;
+export const isBid = l => l.priceType === 'MIN_BID' || l.priceType === 'FAST_BID';
 export const askingPrice = l => l.price > 0 ? (l.priceType === 'MIN_BID' ? 'Bieden vanaf ' : '') + eur(l.price)
   : { FAST_BID: 'Bieden', FREE: 'Gratis' }[l.priceType] ?? 'Prijs onbekend';
 // Profit / money put in. null when the profit is unknown.
 export const margin = l => l.profit == null ? null : l.profit / (l.price + l.repairCost);
+// The placeholders of a message template. What the ad does not say stays a placeholder: never "€ 0" or "onbekend" to a seller.
+export function fillTemplate(text, l) {
+  const values = { '{model}': l.model ? `${modelName(l)} ${storage(l)}`.trim() : '', '{prijs}': l.price > 0 && !isBid(l) ? eur(l.price) : '' };
+  return text.replace(/\{(model|prijs)\}/gi, p => values[p.toLowerCase()] || p);
+}
+export const leftovers = text => [...new Set((text.match(/\{(model|prijs)\}/gi) ?? []).map(p => p.toLowerCase()))];
 // Shortest known ride from any home: { home, km, min }, or null.
 export const bestRide = l => Object.entries(l.rides).reduce((best, [home, r]) => r && !(best?.min <= r.min) ? { home, ...r } : best, null);

@@ -23,12 +23,12 @@ const PRICES = [{ at: ago(60), price: 450, priceType: 'FIXED' }, { at: ago(1), p
 test('the whole online version', { skip, timeout: 60e3 }, async t => {
   const pb = await pocketbase(t);
   const invite = secret(), key = secret(), password = secret(), A = 'a@example.test', B = 'b@example.test';
-  const HOME = { name: 'Thuis', street: 'Teststraat', postcode: '9000', country: 'BE' };
+  const HOME = { name: 'Thuis', street: 'Teststraat', postcode: '9000', country: 'BE' }, LONG = '𠮷'.repeat(80);
 
   const asked = [], geocoder = http.createServer((req, res) => {
     const { searchParams: q } = new URL('http://x' + req.url);
     asked.push(Object.fromEntries(q));
-    const features = q.get('street') === HOME.street ? [{ properties: { name: HOME.street, postcode: '9000', countrycode: 'BE' }, geometry: { coordinates: [3.7654, 51.0987] } }] : [];
+    const street = q.get('street'), features = [HOME.street, LONG].includes(street) ? [{ properties: { name: street, postcode: '9000', countrycode: 'BE' }, geometry: { coordinates: [3.7654, 51.0987] } }] : [];
     res.end(JSON.stringify({ features }));
   });
   const GEOCODER_URL = `http://127.0.0.1:${await listen(geocoder)}`;
@@ -91,7 +91,7 @@ test('the whole online version', { skip, timeout: 60e3 }, async t => {
   });
 
   await t.test('settings: own places, own numbers, nothing of the other', async () => {
-    const mine = { name: 'Alex', onboarded: true, homes: [HOME], minProfit: 150, alertMinProfit: 200 };
+    const mine = { name: 'Alex', onboarded: true, homes: [HOME], minProfit: 150, alertMinProfit: 200, templates: [{ name: 'Bod', text: 'Dag,\nis {prijs} goed?' }] };
     const saved = await ask('PUT', '/app/settings', { cookie: a.cookie, body: mine });
     assert.deepStrictEqual(saved.json.user.settings, { ...mine, homes: [{ ...HOME, exact: true }] });
     assert.doesNotMatch(saved.text, /51\.09|3\.76/);
@@ -110,6 +110,19 @@ test('the whole online version', { skip, timeout: 60e3 }, async t => {
     const token = b.cookie.split('=')[1], id = JSON.parse(Buffer.from(a.cookie.split('.')[1], 'base64url')).id, record = `${pb.url}/api/collections/users/records/${id}`;
     assert.strictEqual((await fetch(record, { headers: { Authorization: token } })).status, 404);
     assert.strictEqual((await fetch(record, { method: 'PATCH', headers: { Authorization: token, 'Content-Type': 'application/json' }, body: '{"settings":{}}' })).status, 403);
+  });
+
+  await t.test('the settings field holds five of the largest templates and homes', async () => {
+    const small = await settings(b.cookie);
+    assert.strictEqual(small.templates.length, 3, 'the examples, B never sent any');
+    // 500 characters each, in bytes just under the 6000 that online.js allows. Homes of 4 bytes per character.
+    const templates = Array.from({ length: 5 }, (_, i) => ({ name: 'é'.repeat(29) + i, text: 'é\n'.repeat(191) + '€'.repeat(118) }));
+    assert.deepStrictEqual([templates[0].text.length, Buffer.byteLength(JSON.stringify(templates))], [500, 5996]);
+    const homes = Array.from({ length: 5 }, (_, i) => ({ ...HOME, name: '😀'.repeat(29) + i, street: LONG }));
+    const saved = await ask('PUT', '/app/settings', { cookie: b.cookie, body: { ...small, homes, templates } });
+    assert.strictEqual(saved.status, 200, saved.text);
+    assert.deepStrictEqual(await settings(b.cookie), { ...small, homes: homes.map(h => ({ ...h, exact: true })), templates });
+    assert.strictEqual((await ask('PUT', '/app/settings', { cookie: b.cookie, body: small })).status, 200);
   });
 
   await t.test('logout', async () => {

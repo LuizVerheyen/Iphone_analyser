@@ -13,7 +13,7 @@ const PROBLEMS = {
 };
 const problem = code => PROBLEMS[code] ?? PROBLEMS.other;
 // Codes that say for sure that nothing was sent. After anything else, also a time-out, the message may have arrived.
-const NOT_SENT = {
+export const NOT_SENT = {
   blocked: '2dehands laat ons even niet toe. Probeer het over een kwartier opnieuw.',
   tweedehands: '2dehands antwoordt niet. Probeer het later opnieuw.',
   refused: '2dehands nam het niet aan. Pas je tekst aan of stuur het op 2dehands zelf.',
@@ -24,7 +24,7 @@ const NOT_SENT = {
   offline: 'je bent offline.',
   other: 'er ging iets mis. Probeer het later opnieuw.',
 };
-const UNSURE = 'We weten niet of je bericht is aangekomen. Kijk op 2dehands voor je het opnieuw stuurt.';
+export const UNSURE = 'We weten niet of je bericht is aangekomen. Kijk op 2dehands voor je het opnieuw stuurt.';
 
 const button = document.getElementById('messages'), touch = matchMedia('(pointer: coarse)');
 let sheet, panel, back, ad, hosts, foot, field, live;

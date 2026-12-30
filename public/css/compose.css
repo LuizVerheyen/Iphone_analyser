@@ -1,0 +1,21 @@
+/* The sheet "Stuur bericht" (js/compose.js). Loaded on the first click. */
+.compose .sheet-body { display: grid; align-content: start; gap: var(--s16); }
+.compose-ad { display: flex; gap: var(--s8); min-width: 0; font-size: var(--fs-14); }
+.compose-ad b { min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compose-ad span { flex: none; margin-left: auto; color: var(--text-2); }
+.compose-list { display: flex; flex-wrap: wrap; gap: var(--s8); }
+.compose-list .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; } /* a name can be 30 wide letters */
+.compose-undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s8); font-size: var(--fs-14); }
+.compose-undo:empty { position: absolute; } /* stays in the page as a live region, takes no row */
+.compose .field-box { height: auto; }
+.compose textarea { display: block; width: 100%; min-height: calc(6 * 1.4em + 16px); padding: 8px 10px; border: 0; border-radius: inherit; outline: none; background: none; color: inherit; font: inherit; line-height: 1.4; resize: vertical; }
+.compose-hint { color: var(--text-2); font-size: var(--fs-13); }
+.compose .field + .compose-hint { margin-top: calc(var(--s8) * -1); }
+.compose .sheet-foot { flex-wrap: wrap; }
+.compose .sheet-foot .btn { flex: 1; padding-inline: var(--s8); }
+.compose .sheet-foot .compose-chat, .compose-error { flex-basis: 100%; }
+.compose-error { font-size: var(--fs-14); }
+.compose-error:empty { position: absolute; }
+.compose-send:not([aria-busy="true"]) > .i { display: none; } /* the spinner shows only while sending */
+.compose-send[aria-disabled="true"]:not([aria-busy="true"]) { opacity: .5; cursor: not-allowed; }
+@media (pointer: coarse), (width < 641px) { .compose textarea { font-size: var(--fs-16); } } /* below 16px iOS zooms in on focus */

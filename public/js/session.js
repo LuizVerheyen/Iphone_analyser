@@ -44,7 +44,7 @@ export async function call(path, options) {
   } catch { return { code: 'unavailable', answer: null }; }
 }
 export const saveSettings = patch => {
-  const { name, onboarded, homes, minProfit, alertMinProfit } = { ...me.user.settings, ...patch };
-  const body = { name, onboarded, homes: homes.map(({ name, street, postcode, country }) => ({ name, street, postcode, country })), minProfit, alertMinProfit };
+  const { name, onboarded, homes, minProfit, alertMinProfit, templates } = { ...me.user.settings, ...patch };
+  const body = { name, onboarded, homes: homes.map(({ name, street, postcode, country }) => ({ name, street, postcode, country })), minProfit, alertMinProfit, templates };
   return send('/app/settings', { method: 'PUT', body, timeout: 90e3 }); // up to 5 addresses are looked up, one per second
 };
